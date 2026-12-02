@@ -54,6 +54,10 @@ const DICT = {
   'Tipo de equipo': 'Equipment type',
   'Técnico asignado': 'Assigned technician',
   // ===== CRM =====
+  'Buscar en': 'Search in',
+  'nombre, SKU o Item #…': 'name, SKU or item #…',
+  'Buscar producto: nombre, SKU o Item #… (o elige una categoría)': 'Search products: name, SKU or item #… (or pick a category)',
+  'Borrar búsqueda': 'Clear search',
   'actualizado': 'updated',
   'Oportunidades abiertas': 'Open opportunities',
   'oportunidades': 'opportunities',

@@ -674,3 +674,8 @@ table.register tr.cleared td { background: #f8fafc; }
 
 /* Pantallas angostas (celular/tablet): la tabla del documento se desplaza dentro de la hoja en vez de salirse. */
 @media screen and (max-width: 900px) { .invoice-sheet { overflow-x: auto; } }
+
+/* Buscador dentro de Productos (selector rápido del CRM) */
+.qp-search { position: relative; margin: 6px 0 8px; }
+.qp-search input { width: 100%; padding-right: 34px; }
+.qp-search-x { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; cursor: pointer; color: var(--muted, #6b7280); font-size: 14px; padding: 4px 6px; }

@@ -29,16 +29,27 @@ export default function CatalogQuickPick({ catalog, value, onChange, onCatalogCh
   };
 
   const products = catalog ? catalog.products : [];
+  // Coincide si todas las palabras escritas aparecen en nombre, SKU, Item # o descripción
+  // (sin importar mayúsculas, tildes ni guiones).
+  const matcher = (s) => {
+    const terms = fold(s).split(/\s+/).filter(Boolean); const flat = squash(s);
+    return (p) => {
+      const txt = fold([p.name, p.sku, p.vendor_item_number, p.description].filter(Boolean).join(' '));
+      return terms.every((w) => txt.includes(w)) || (flat.length >= 3 && squash(txt).includes(flat));
+    };
+  };
   const searchResults = useMemo(() => {
     const s = q.trim();
     if (!s) return [];
-    const terms = fold(s).split(/\s+/).filter(Boolean); const flat = squash(s);
-    return products.filter((p) => {
-      const txt = fold([p.name, p.sku, p.vendor_item_number, p.description].filter(Boolean).join(' '));
-      return terms.every((w) => txt.includes(w)) || (flat.length >= 3 && squash(txt).includes(flat));
-    }).slice(0, 40);
+    return products.filter(matcher(s)).slice(0, 40);
   }, [q, products]);
-  const typeProducts = useMemo(() => (typeId ? products.filter((p) => p.product_type_id === typeId) : []), [typeId, products]);
+  const [pq, setPq] = useState('');
+  const typeProducts = useMemo(() => {
+    const base = typeId ? products.filter((p) => p.product_type_id === typeId) : [];
+    const s = pq.trim();
+    if (!s) return base;
+    return (typeId ? base : products).filter(matcher(s)).slice(0, typeId ? 500 : 80);
+  }, [typeId, products, pq]);
 
   async function addFree() {
     const name = free.trim();
@@ -107,6 +118,14 @@ export default function CatalogQuickPick({ catalog, value, onChange, onCatalogCh
       )}
       {tab === 'productos' && (
         <>
+          <div className="qp-search">
+            <input placeholder={typeId
+                ? `${t('Buscar en')} ${(catalog.productTypes.find((x) => x.id === typeId) || {}).name || ''}: ${t('nombre, SKU o Item #…')}`
+                : t('Buscar producto: nombre, SKU o Item #… (o elige una categoría)')}
+              value={pq} onChange={(e) => setPq(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Escape') setPq(''); if (e.key === 'Enter') e.preventDefault(); }} />
+            {pq && <button type="button" className="qp-search-x" onClick={() => setPq('')} title={t('Borrar búsqueda')}>✕</button>}
+          </div>
           <div className="qp-chips">
             {catalog.productTypes.filter((pt) => pt.count > 0).map((pt) => (
               <button key={pt.id} type="button" className={`qp-chip cat ${typeId === pt.id ? 'on' : ''}`} onClick={() => setTypeId(typeId === pt.id ? null : pt.id)}>
@@ -120,8 +139,17 @@ export default function CatalogQuickPick({ catalog, value, onChange, onCatalogCh
                 <Chip item={{ kind: 'categoria', productTypeId: typeId, description: (catalog.productTypes.find((x) => x.id === typeId) || {}).name }}
                   label={`${t('Toda la categoría')}: ${(catalog.productTypes.find((x) => x.id === typeId) || {}).name} (${t('aún no sabe el modelo')})`} />
               </div>
-              <div className="qp-list">{typeProducts.map((p) => <ProductRow key={p.id} p={p} />)}</div>
+              <div className="qp-list">
+                {typeProducts.length === 0 && <div className="muted" style={{ padding: 8 }}>{t('Sin resultados')}</div>}
+                {typeProducts.map((p) => <ProductRow key={p.id} p={p} />)}
+              </div>
             </>
+          )}
+          {!typeId && pq.trim() && (
+            <div className="qp-list" style={{ marginTop: 6 }}>
+              {typeProducts.length === 0 && <div className="muted" style={{ padding: 8 }}>{t('Sin resultados')}</div>}
+              {typeProducts.map((p) => <ProductRow key={p.id} p={p} />)}
+            </div>
           )}
         </>
       )}
