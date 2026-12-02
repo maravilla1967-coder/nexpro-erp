@@ -98,6 +98,10 @@ const { requireAuth, requireAdmin } = require('./middleware/auth');
 app.use('/api', requireAuth);
 // Usuarios que no son administradores: modificar o borrar documentos requiere autorización.
 app.use('/api', require('./middleware/changeControl').changeControl);
+// Cada cotización tiene su oportunidad en el CRM (se crea/actualiza sola tras cada cambio).
+const { syncQuoteOpportunities, syncAfterWrites } = require('./utils/quoteOpportunities');
+app.use('/api', syncAfterWrites);
+try { const r = syncQuoteOpportunities(); if (r.created || r.updated) console.log('Oportunidades desde cotizaciones:', r); } catch (e) { console.error('Sincronizar oportunidades:', e.message); }
 
 app.use('/api/users', requireAdmin, require('./routes/users'));
 app.use('/api/approvals', require('./routes/approvals'));
