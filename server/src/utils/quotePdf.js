@@ -112,24 +112,34 @@ async function parseQuotePdf(buffer) {
     const header = lines[headerIdx];
     const col = (re) => { const p = header && header.parts.find((x) => re.test(norm(x.str))); return p ? p.x : null; };
     const xDesc = col(/^(DESCRIPTION|DESCRIPCION)/) ?? 130;
-    const xPrice = col(/^(PRICE|PRECIO)/) ?? 480;
+    const xPrice = col(/^(PRICE|PRECIO|AMOUNT|MONTO|IMPORTE|TOTAL|VALOR)/) ?? 480;
     const xQty = col(/^(QTY|CANT)/) ?? 80;
+    // La descripción termina donde empieza la siguiente columna a su derecha (QTY o precio).
+    const xDescEnd = Math.min(...[xPrice, xQty].filter((x) => x > xDesc + 20), 9999) - 12;
     const endIdx = lines.findIndex((l, i) => i > headerIdx && /(TOTAL QUOTED PRICE|PRECIO TOTAL|^TOTAL\b)/.test(norm(l.text)));
     const body = lines.slice(headerIdx + 1, endIdx < 0 ? undefined : endIdx);
     if (endIdx >= 0) { const m = lines[endIdx].text.match(MONEY); if (m) total = toNumber(m[1]); }
 
-    // Renglones con precio = una línea de la cotización; la descripción son los pedazos en la columna
-    // de descripción desde el renglón anterior con precio hasta el siguiente.
-    const anchors = body.map((l, i) => ({ l, i })).filter(({ l }) => MONEY.test(l.text) && l.parts.some((p) => p.x >= xPrice - 60 && MONEY.test(p.str + (p.str.match(/\$$/) ? ' 0' : ''))) || (MONEY.test(l.text) && /^\s*\d{1,3}\b/.test(l.text)));
-    const descOf = (l) => clean(l.parts.filter((p) => p.x >= xDesc - 8 && p.x < xPrice - 20).map((p) => p.str).join(' '));
-    // Cada renglón de descripción se asigna al renglón con precio más cercano (arriba o abajo):
-    // en la plantilla el nombre va justo encima del precio y el detalle justo debajo.
+    // Cada número de ítem (01, 02…) en la columna ITEM es una línea de la cotización, tenga o no
+    // precio (las incluidas en el precio van sin monto y quedan en $0). Si la tabla no trae números
+    // de ítem, se usan los renglones con precio como antes.
+    const itemNum = (l) => l.parts.find((p) => p.x < xDesc - 8 && /^\d{1,3}$/.test(p.str.trim()));
+    let anchors = body.map((l, i) => ({ l, i })).filter(({ l }) => itemNum(l));
+    const byItemNumber = anchors.length > 0;
+    if (!byItemNumber) anchors = body.map((l, i) => ({ l, i })).filter(({ l }) => MONEY.test(l.text) && l.parts.some((p) => p.x >= xPrice - 60 && MONEY.test(p.str + (p.str.match(/\$$/) ? ' 0' : ''))) || (MONEY.test(l.text) && /^\s*\d{1,3}\b/.test(l.text)));
+    const descOf = (l) => clean(l.parts.filter((p) => p.x >= xDesc - 8 && p.x < xDescEnd).map((p) => p.str).join(' '));
+    // Con números de ítem, el nombre va en el mismo renglón del número y el detalle debajo: cada
+    // renglón de descripción va al ítem que tiene encima. Sin números, al renglón con precio más cercano.
     const groups = anchors.map(() => []);
     body.forEach((bl, bi) => {
       const d = descOf(bl);
       if (!d || d === '—' || d === '-' || !anchors.length) return;
       let best = 0;
-      anchors.forEach((a, k) => { if (Math.abs(a.l.y - bl.y) < Math.abs(anchors[best].l.y - bl.y)) best = k; });
+      if (byItemNumber) {
+        anchors.forEach((a, k) => { if (a.l.y >= bl.y - 3) best = k; });
+      } else {
+        anchors.forEach((a, k) => { if (Math.abs(a.l.y - bl.y) < Math.abs(anchors[best].l.y - bl.y)) best = k; });
+      }
       groups[best].push({ y: bl.y, d });
     });
     anchors.forEach(({ l }, k) => {
@@ -139,7 +149,8 @@ async function parseQuotePdf(buffer) {
       const qtyPart = l.parts.find((p) => Math.abs(p.x - xQty) < 40 && /^\d+(\.\d+)?$/.test(p.str.trim()));
       const qty = qtyPart ? Number(qtyPart.str) : (nums.length >= 2 ? Number(nums[1]) : 1);
       const m = l.text.match(new RegExp(MONEY.source, 'g'));
-      const lineTotal = m ? toNumber(m[m.length - 1].match(MONEY)[1]) : null;
+      const priced = m && l.parts.some((p) => p.x >= Math.min(xPrice, xDescEnd) - 40 && MONEY.test(p.str));
+      const lineTotal = priced || !byItemNumber ? (m ? toNumber(m[m.length - 1].match(MONEY)[1]) : null) : null;
       const [title, ...rest] = descLines;
       items.push({
         item: nums[0] || String(items.length + 1).padStart(2, '0'),
@@ -147,7 +158,8 @@ async function parseQuotePdf(buffer) {
         description: title || '',
         details: rest.join(' · '),
         lineTotal,
-        unitPrice: lineTotal != null && qty > 0 ? Math.round((lineTotal / qty) * 100) / 100 : null,
+        unitPrice: lineTotal != null && qty > 0 ? Math.round((lineTotal / qty) * 100) / 100 : (byItemNumber ? 0 : null),
+        included: byItemNumber && lineTotal == null,
       });
     });
     break;
