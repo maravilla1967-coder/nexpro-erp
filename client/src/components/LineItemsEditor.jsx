@@ -2,11 +2,13 @@ import React, { useMemo } from 'react';
 import { useI18n } from '../i18n.jsx';
 import ProductPicker from './ProductPicker.jsx';
 
-// items: [{ productId, description, quantity, unitPrice }]
+// items: [{ productId, description, quantity, unitPrice, vendorPartNumber? }]
+// showPartNumber (órdenes de compra): columna "# Parte proveedor", que se llena con el
+// "Item # fabricante" del producto y se puede escribir o corregir a mano.
 // priceLabel: etiqueta de la columna de precio ("Costo unit." o "Precio unit.")
 // services (opcional): catálogo de servicios del taller; aparecen en el mismo buscador que los
 // productos y llenan la línea con su descripción y precio (tarifa por hora o precio de servicio completo).
-export default function LineItemsEditor({ items, setItems, products, services = [], priceLabel = 'Precio unit.', priceSourceField = 'selling_price' }) {
+export default function LineItemsEditor({ items, setItems, products, services = [], priceLabel = 'Precio unit.', priceSourceField = 'selling_price', showPartNumber = false }) {
   const { t } = useI18n();
   const catalog = useMemo(() => [
     ...services.filter((s) => s.active !== 0).map((s) => {
@@ -39,6 +41,7 @@ export default function LineItemsEditor({ items, setItems, products, services = 
       productId: productId || '', serviceId: '',
       description: product ? (product.description && product.description !== product.name ? `${product.name} — ${product.description}` : product.name) : copy[idx].description,
       unitPrice: product ? product[priceSourceField] : copy[idx].unitPrice,
+      ...(showPartNumber ? { vendorPartNumber: product ? (product.vendor_item_number || '') : (copy[idx].vendorPartNumber || '') } : {}),
     };
     setItems(copy);
   }
@@ -51,7 +54,7 @@ export default function LineItemsEditor({ items, setItems, products, services = 
     <div>
       <table className="line-items-table">
         <thead>
-          <tr><th>{t('Producto')}</th><th>{t('Descripción')}</th><th style={{ width: 90 }}>{t('Cant.')}</th><th style={{ width: 120 }}>{t(priceLabel)}</th><th style={{ width: 110 }}>{t('Subtotal')}</th><th></th></tr>
+          <tr><th>{t('Producto')}</th>{showPartNumber && <th style={{ width: 150 }}>{t('# Parte proveedor')}</th>}<th>{t('Descripción')}</th><th style={{ width: 90 }}>{t('Cant.')}</th><th style={{ width: 120 }}>{t(priceLabel)}</th><th style={{ width: 110 }}>{t('Subtotal')}</th><th></th></tr>
         </thead>
         <tbody>
           {items.map((it, idx) => (
@@ -59,6 +62,7 @@ export default function LineItemsEditor({ items, setItems, products, services = 
               <td>
                 <ProductPicker products={catalog} placeholder={services.length ? t('Buscar producto o servicio…') : undefined} value={it.productId || (it.serviceId ? `svc:${it.serviceId}` : '')} priceField={priceSourceField} onChange={(id) => pickProduct(idx, id)} />
               </td>
+              {showPartNumber && <td><input className="mono" value={it.vendorPartNumber || ''} placeholder={t('Ej. 279758')} onChange={(e) => update(idx, 'vendorPartNumber', e.target.value)} /></td>}
               <td><input value={it.description} onChange={(e) => update(idx, 'description', e.target.value)} /></td>
               <td><input type="number" step="0.01" value={it.quantity} onChange={(e) => update(idx, 'quantity', e.target.value)} /></td>
               <td><input type="number" step="0.01" value={it.unitPrice} onChange={(e) => update(idx, 'unitPrice', e.target.value)} /></td>

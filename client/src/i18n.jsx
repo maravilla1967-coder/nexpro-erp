@@ -1162,6 +1162,8 @@ const DICT = {
   'Cant.': 'Qty.',
   'Precio unit.': 'Unit price',
   'Costo unit.': 'Unit cost',
+  '# Parte proveedor': 'Vendor part #',
+  'Ej. 279758': 'e.g. 279758',
   Subtotal: 'Subtotal',
   Tipo: 'Type',
   Cliente: 'Customer',

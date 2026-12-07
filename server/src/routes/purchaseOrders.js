@@ -31,16 +31,34 @@ const WARRANTY_SELECT = `SELECT w.id, w.number, w.status, w.kind, w.vin, w.item_
     w.claim_amount, w.approved_amount, w.vehicle_id FROM warranties w WHERE w.id = ?`;
 
 const router = express.Router();
+
+// Inserta una línea de la orden con el número de parte del proveedor. Si no viene en la línea
+// se toma el "Item # fabricante" del producto; si viene y el producto no tenía ninguno, se le
+// guarda al producto para que la próxima orden lo traiga sola (nunca se sobrescribe uno existente).
+function insertItem(poId, item) {
+  const productId = item.productId || null;
+  const typed = item.vendorPartNumber != null ? String(item.vendorPartNumber).trim() : '';
+  const product = productId ? get('SELECT id, vendor_item_number FROM products WHERE id = ?', [productId]) : null;
+  const part = typed || (product && product.vendor_item_number) || null;
+  if (typed && product && !(product.vendor_item_number || '').trim()) {
+    run('UPDATE products SET vendor_item_number = ? WHERE id = ?', [typed, product.id]);
+  }
+  run(
+    `INSERT INTO purchase_order_items (purchase_order_id, product_id, description, quantity, unit_cost, vendor_part_number) VALUES (?,?,?,?,?,?)`,
+    [poId, productId, item.description, item.quantity, item.unitCost, part]
+  );
+}
 const termsVal = (v) => { if (v === undefined) return undefined; if (v === null || String(v).trim() === '') return null; const n = parseInt(v, 10); return Number.isNaN(n) || n < 0 ? null : n; };
 router.use(requireModuleEdit('compras'));
 const docUpload = makeDocUploader('purchase-order-docs');
 
 function withItems(po) {
   if (!po) return po;
-  po.items = all(`SELECT i.*, p.track_serials, p.name AS product_name, p.stock_qty, p.sku AS product_sku,
+  po.items = all(`SELECT i.*, p.track_serials, p.name AS product_name, p.stock_qty, p.sku AS product_sku, p.vendor_item_number AS product_vendor_item_number,
                   (SELECT COALESCE(SUM(g.quantity),0) FROM goods_receipt_items g WHERE g.purchase_order_item_id = i.id) AS gr_qty
                   FROM purchase_order_items i
                   LEFT JOIN products p ON p.id = i.product_id WHERE i.purchase_order_id = ? ORDER BY i.id`, [po.id]);
+  for (const i of po.items) i.vendor_part_number = i.vendor_part_number || i.product_vendor_item_number || null;
   po.attachments = all('SELECT * FROM purchase_order_attachments WHERE purchase_order_id = ? ORDER BY id', [po.id]);
   po.receipts = all(
     `SELECT r.*, u.name AS created_by_name FROM goods_receipts r LEFT JOIN users u ON u.id = r.created_by
@@ -87,7 +105,7 @@ router.get('/', (req, res) => {
             (SELECT GROUP_CONCAT(i.description, '; ') FROM purchase_order_items i WHERE i.purchase_order_id = po.id) AS items_summary,
             -- Texto para el buscador de la lista: productos (nombre/SKU), seriales recibidos,
             -- facturas del proveedor y recepciones de la orden.
-            (SELECT GROUP_CONCAT(COALESCE(p.name,'') || ' ' || COALESCE(p.sku,''), ' ') FROM purchase_order_items i JOIN products p ON p.id = i.product_id WHERE i.purchase_order_id = po.id) AS search_products,
+            (SELECT GROUP_CONCAT(COALESCE(p.name,'') || ' ' || COALESCE(p.sku,'') || ' ' || COALESCE(i.vendor_part_number,''), ' ') FROM purchase_order_items i JOIN products p ON p.id = i.product_id WHERE i.purchase_order_id = po.id) AS search_products,
             (SELECT GROUP_CONCAT(ps.serial, ' ') FROM product_serials ps WHERE ps.purchase_order_id = po.id) AS search_serials,
             (SELECT GROUP_CONCAT(COALESCE(b.bill_number,''), ' ') FROM supplier_bills b WHERE b.purchase_order_id = po.id) AS search_bills,
             (SELECT GROUP_CONCAT(gr.number, ' ') FROM goods_receipts gr WHERE gr.purchase_order_id = po.id) AS search_receipts,
@@ -133,12 +151,7 @@ router.post('/', (req, res) => {
     [number, b.supplierId, b.status || 'borrador', orderDate, b.notes || null, termsVal(b.paymentTermsDays) ?? null]
   );
   const poId = result.lastInsertRowid;
-  for (const item of b.items) {
-    run(
-      `INSERT INTO purchase_order_items (purchase_order_id, product_id, description, quantity, unit_cost) VALUES (?,?,?,?,?)`,
-      [poId, item.productId || null, item.description, item.quantity, item.unitCost]
-    );
-  }
+  for (const item of b.items) insertItem(poId, item);
   try { applyWarranty(poId, b); } catch (err) { return res.status(err.status || 500).json({ error: err.message }); }
   res.status(201).json(withItems(get('SELECT * FROM purchase_orders WHERE id = ?', [poId])));
 });
@@ -194,12 +207,7 @@ router.put('/:id', (req, res) => {
 
   if (Array.isArray(b.items)) {
     run('DELETE FROM purchase_order_items WHERE purchase_order_id = ?', [req.params.id]);
-    for (const item of b.items) {
-      run(
-        `INSERT INTO purchase_order_items (purchase_order_id, product_id, description, quantity, unit_cost) VALUES (?,?,?,?,?)`,
-        [req.params.id, item.productId || null, item.description, item.quantity, item.unitCost]
-      );
-    }
+    for (const item of b.items) insertItem(req.params.id, item);
   }
   try { applyWarranty(req.params.id, b); } catch (err) { return res.status(err.status || 500).json({ error: err.message }); }
   res.json(withItems(get('SELECT * FROM purchase_orders WHERE id = ?', [req.params.id])));

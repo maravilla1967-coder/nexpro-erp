@@ -58,10 +58,11 @@ export default function PurchaseOrderDocument() {
           </div>
 
           <table style={{ marginTop: 20 }}>
-            <thead><tr><th>{t('Descripción')}</th><th className="text-right">{t('Cant.')}</th><th className="text-right">{t('Costo unit.')}</th><th className="text-right">{t('Subtotal')}</th></tr></thead>
+            <thead><tr><th style={{ whiteSpace: 'nowrap' }}>{t('# Parte proveedor')}</th><th>{t('Descripción')}</th><th className="text-right">{t('Cant.')}</th><th className="text-right">{t('Costo unit.')}</th><th className="text-right">{t('Subtotal')}</th></tr></thead>
             <tbody>
               {po.items.map((it) => (
                 <tr key={it.id}>
+                  <td className="mono" style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{it.vendor_part_number || '—'}</td>
                   <td>{it.description}</td>
                   <td className="text-right">{it.quantity}</td>
                   <td className="text-right">${Number(it.unit_cost).toLocaleString()}</td>

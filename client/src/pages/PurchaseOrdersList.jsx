@@ -100,7 +100,7 @@ export default function PurchaseOrdersList() {
     setPoVehicleId(full.vehicle_id ? String(full.vehicle_id) : '');
     setItems(
       full.items.length > 0
-        ? full.items.map((it) => ({ productId: it.product_id || '', description: it.description, quantity: it.quantity, unitPrice: it.unit_cost }))
+        ? full.items.map((it) => ({ productId: it.product_id || '', vendorPartNumber: it.vendor_part_number || '', description: it.description, quantity: it.quantity, unitPrice: it.unit_cost }))
         : [{ productId: '', description: '', quantity: 1, unitPrice: 0 }]
     );
     setError(''); setModalOpen(true);
@@ -134,7 +134,7 @@ export default function PurchaseOrdersList() {
     const payload = {
       supplierId, orderDate, notes, paymentTermsDays: poTerms,
       ...(poTerms === 'garantia' ? { warrantyId, vehicleId: poVehicleId } : {}),
-      items: linesLocked ? undefined : items.filter((i) => i.description).map((i) => ({ productId: i.productId || null, description: i.description, quantity: parseFloat(i.quantity) || 0, unitCost: parseFloat(i.unitPrice) || 0 })),
+      items: linesLocked ? undefined : items.filter((i) => i.description).map((i) => ({ productId: i.productId || null, vendorPartNumber: i.vendorPartNumber || null, description: i.description, quantity: parseFloat(i.quantity) || 0, unitCost: parseFloat(i.unitPrice) || 0 })),
     };
     try {
       if (editingPo) {
@@ -310,7 +310,7 @@ export default function PurchaseOrdersList() {
                   <thead><tr><th>{t('Descripción')}</th><th className="text-right">{t('Pedido')}</th><th className="text-right">{t('Recibido')}</th><th className="text-right">{t('Costo unit.')}</th><th className="text-right">{t('Subtotal')}</th></tr></thead>
                   <tbody>{editingPo.items.map((it) => (
                     <tr key={it.id}>
-                      <td>{it.description}</td>
+                      <td>{it.vendor_part_number ? <div className="mono" style={{ fontSize: 12 }}>{it.vendor_part_number}</div> : null}{it.description}</td>
                       <td className="text-right">{it.quantity}</td>
                       <td className="text-right">{it.received_qty || 0}</td>
                       <td className="text-right" style={{ whiteSpace: 'nowrap' }}>{fmt$(it.unit_cost)}</td>
@@ -328,7 +328,7 @@ export default function PurchaseOrdersList() {
               </>
             ) : (
               <>
-                <LineItemsEditor items={items} setItems={setItems} products={products} priceLabel="Costo unit." priceSourceField="purchase_cost" />
+                <LineItemsEditor items={items} setItems={setItems} products={products} priceLabel="Costo unit." priceSourceField="purchase_cost" showPartNumber />
                 {editingPo && <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>{t('Puedes ajustar cantidades y líneas mientras la orden no esté marcada como recibida.')}</div>}
               </>
             )}
@@ -416,7 +416,7 @@ export default function PurchaseOrdersList() {
                 const pend = Math.max(0, it.quantity - (it.received_qty || 0) - (it.short_qty || 0));
                 return (
                   <tr key={it.id}>
-                    <td>{it.description}</td><td className="text-right">{it.quantity}</td>
+                    <td>{it.vendor_part_number ? <div className="mono" style={{ fontSize: 12 }}>{it.vendor_part_number}</div> : null}{it.description}</td><td className="text-right">{it.quantity}</td>
                     <td className="text-right">{it.received_qty || 0}</td>
                     <td className={`text-right ${pend > 0 ? '' : 'muted'}`}>{pend > 0 ? <strong>{pend}</strong> : '—'}</td>
                     <td className="text-right" style={{ color: it.short_qty > 0 ? 'var(--red)' : undefined }}>{it.short_qty > 0 ? it.short_qty : '—'}</td>
