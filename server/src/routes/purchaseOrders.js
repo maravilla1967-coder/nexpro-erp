@@ -58,7 +58,18 @@ function withItems(po) {
                   (SELECT COALESCE(SUM(g.quantity),0) FROM goods_receipt_items g WHERE g.purchase_order_item_id = i.id) AS gr_qty
                   FROM purchase_order_items i
                   LEFT JOIN products p ON p.id = i.product_id WHERE i.purchase_order_id = ? ORDER BY i.id`, [po.id]);
-  for (const i of po.items) i.vendor_part_number = i.vendor_part_number || i.product_vendor_item_number || null;
+  for (const i of po.items) {
+    i.vendor_part_number = i.vendor_part_number || i.product_vendor_item_number || null;
+    // Línea sin producto enlazado (escrita a mano o importada): se busca el producto por su nombre
+    // (la línea es "Nombre" o "Nombre — descripción") y se usa su código solo si hay UNO que coincide.
+    if (!i.vendor_part_number && !i.product_id && i.description) {
+      const name = String(i.description).split(' — ')[0].trim();
+      const hits = all(`SELECT DISTINCT vendor_item_number FROM products
+                        WHERE TRIM(vendor_item_number) <> '' AND LOWER(TRIM(name)) = LOWER(?)
+                          AND (supplier_id = ? OR supplier_id IS NULL)`, [name, po.supplier_id]);
+      if (hits.length === 1) i.vendor_part_number = hits[0].vendor_item_number;
+    }
+  }
   po.attachments = all('SELECT * FROM purchase_order_attachments WHERE purchase_order_id = ? ORDER BY id', [po.id]);
   po.receipts = all(
     `SELECT r.*, u.name AS created_by_name FROM goods_receipts r LEFT JOIN users u ON u.id = r.created_by
