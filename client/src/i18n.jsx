@@ -184,7 +184,7 @@ const DICT = {
   'Pulsa "Register".': 'Click "Register".',
   'En la página de la app copia "Application (client) ID" y "Directory (tenant) ID" en los campos de abajo.': 'On the app page copy "Application (client) ID" and "Directory (tenant) ID" into the fields below.',
   'Menú "Certificates & secrets" → "New client secret" → 24 months → "Add". Copia el "Value" (no el Secret ID) en el campo de abajo. Solo se ve una vez.': 'Menu "Certificates & secrets" → "New client secret" → 24 months → "Add". Copy the "Value" (not the Secret ID) into the field below. It is shown only once.',
-  'Menú "API permissions" → "Add a permission" → Microsoft Graph → Delegated → marca Mail.Send y User.Read → "Add permissions" → "Grant admin consent for Nexpro".': 'Menu "API permissions" → "Add a permission" → Microsoft Graph → Delegated → tick Mail.Send and User.Read → "Add permissions" → "Grant admin consent for Nexpro".',
+  'Menú "API permissions" → "Add a permission" → Microsoft Graph → Delegated → marca Mail.Send, Mail.Read y User.Read → "Add permissions" → "Grant admin consent for Nexpro".': 'Menu "API permissions" → "Add a permission" → Microsoft Graph → Delegated → tick Mail.Send, Mail.Read and User.Read → "Add permissions" → "Grant admin consent for Nexpro".',
   'Pulsa "Guardar" aquí abajo y luego "Conectar mi Outlook" arriba.': 'Click "Save" below and then "Connect my Outlook" above.',
   'guardado': 'saved',
   'déjalo vacío para no cambiarlo': 'leave empty to keep it',

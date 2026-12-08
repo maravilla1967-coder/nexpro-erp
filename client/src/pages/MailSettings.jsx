@@ -88,16 +88,16 @@ export default function MailSettings() {
                 {t('Pulsa "Register".')}</li>
               <li>{t('En la página de la app copia "Application (client) ID" y "Directory (tenant) ID" en los campos de abajo.')}</li>
               <li>{t('Menú "Certificates & secrets" → "New client secret" → 24 months → "Add". Copia el "Value" (no el Secret ID) en el campo de abajo. Solo se ve una vez.')}</li>
-              <li>{t('Menú "API permissions" → "Add a permission" → Microsoft Graph → Delegated → marca Mail.Send y User.Read → "Add permissions" → "Grant admin consent for Nexpro".')}</li>
+              <li>{t('Menú "API permissions" → "Add a permission" → Microsoft Graph → Delegated → marca Mail.Send, Mail.Read y User.Read → "Add permissions" → "Grant admin consent for Nexpro".')}</li>
               <li>{t('Pulsa "Guardar" aquí abajo y luego "Conectar mi Outlook" arriba.')}</li>
             </ol>
             <form onSubmit={saveConfig}>
               <div className="grid grid-2">
-                <div className="field"><label>Directory (tenant) ID</label><input value={cfg.tenantId} onChange={(e) => setCfg({ ...cfg, tenantId: e.target.value })} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" /></div>
-                <div className="field"><label>Application (client) ID</label><input value={cfg.clientId} onChange={(e) => setCfg({ ...cfg, clientId: e.target.value })} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" /></div>
+                <div className="field"><label>Directory (tenant) ID</label><input value={cfg.tenantId} onChange={(e) => setCfg({ ...cfg, tenantId: e.target.value })} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" name="ms-tenant-id" autoComplete="off" /></div>
+                <div className="field"><label>Application (client) ID</label><input value={cfg.clientId} onChange={(e) => setCfg({ ...cfg, clientId: e.target.value })} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" name="ms-client-id" autoComplete="off" /></div>
                 <div className="field" style={{ gridColumn: '1 / -1' }}>
                   <label>Client secret (Value) {st.config && st.config.secretSet && <span className="muted">— {t('guardado')} {st.config.secretHint}; {t('déjalo vacío para no cambiarlo')}</span>}</label>
-                  <input type="password" value={cfg.clientSecret} onChange={(e) => setCfg({ ...cfg, clientSecret: e.target.value })} autoComplete="off" />
+                  <input type="password" value={cfg.clientSecret} onChange={(e) => setCfg({ ...cfg, clientSecret: e.target.value })} name="ms-client-secret" autoComplete="new-password" />
                 </div>
               </div>
               <div className="modal-footer"><button type="submit" className="btn btn-primary">{t('Guardar')}</button></div>
