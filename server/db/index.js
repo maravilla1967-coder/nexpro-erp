@@ -149,6 +149,37 @@ try { db.exec(`CREATE TABLE IF NOT EXISTS custom_options (id INTEGER PRIMARY KEY
 try { db.exec('CREATE INDEX IF NOT EXISTS idx_activities_customer ON activities(customer_id)'); } catch (e) {}
 try { db.exec('CREATE INDEX IF NOT EXISTS idx_requests_customer ON crm_requests(customer_id)'); } catch (e) {}
 try { db.exec('CREATE INDEX IF NOT EXISTS idx_requests_vehicle ON crm_requests(vehicle_id)'); } catch (e) {}
+// Seguimiento automático de correos enviados desde el CRM (Outlook / Microsoft 365): si el
+// cliente no responde, el ERP le escribe de nuevo con otro enfoque hasta obtener respuesta.
+tryAlter('ALTER TABLE mail_accounts ADD COLUMN scopes TEXT');
+db.exec(`CREATE TABLE IF NOT EXISTS mail_followups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  customer_id INTEGER REFERENCES customers(id) ON DELETE CASCADE,
+  request_id INTEGER REFERENCES crm_requests(id) ON DELETE SET NULL,
+  sales_order_id INTEGER REFERENCES sales_orders(id) ON DELETE SET NULL,
+  kind TEXT,
+  lang TEXT DEFAULT 'en',
+  to_addr TEXT NOT NULL,
+  contact_name TEXT,
+  subject TEXT,
+  conversation_id TEXT,
+  step INTEGER NOT NULL DEFAULT 0,
+  max_steps INTEGER NOT NULL DEFAULT 4,
+  status TEXT NOT NULL DEFAULT 'activo',
+  next_at TEXT,
+  started_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_sent_at TEXT,
+  last_checked_at TEXT,
+  reply_at TEXT,
+  reply_from TEXT,
+  reply_preview TEXT,
+  stop_reason TEXT,
+  last_error TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+try { db.exec('CREATE INDEX IF NOT EXISTS idx_followups_status ON mail_followups(status, next_at)'); } catch (e) {}
 try { db.exec('CREATE INDEX IF NOT EXISTS idx_contacts_customer ON contacts(customer_id)'); } catch (e) {}
 
 function all(sql, params = []) {

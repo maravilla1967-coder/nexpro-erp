@@ -97,7 +97,7 @@ export default function MessageComposer({ request, kind = 'acuse', onClose, onSe
           {t('Adjunta el PDF de la cotización:')} <Link to={`/pedidos/${request.sales_order_id}/documento`} target="_blank">{t('abrir la orden de pedido')} {request.sales_order_number}</Link> → {t('Imprimir / Guardar PDF')}.
         </div>
       )}
-      {channel === 'email' && !logged && <DirectSend mail={mail} to={to} subject={subject} body={body} onSent={log} />}
+      {channel === 'email' && !logged && <DirectSend mail={mail} to={to} subject={subject} body={body} onSent={log} followUp={{ requestId: request.id, customerId: request.customer_id, kind, lang, contactName: contact.name }} />}
       <div className="modal-footer" style={{ flexWrap: 'wrap' }}>
         <button type="button" className="btn" onClick={onClose}>{logged ? t('Cerrar') : t('Ahora no')}</button>
         <button type="button" className="btn" onClick={copy}>{t('📋 Copiar texto')}</button>

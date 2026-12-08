@@ -21,8 +21,14 @@ export function useMailStatus() {
 }
 
 // Envía el correo desde el Outlook conectado. files: File[] del computador.
-export async function sendMail({ to, cc, subject, body, files }) {
+// followUp: { requestId, customerId, kind, lang, contactName } → si el cliente no responde, el ERP
+// le vuelve a escribir solo, con otro enfoque cada vez (ver Seguimientos).
+export async function sendMail({ to, cc, subject, body, files, followUp }) {
   const fd = new FormData();
+  if (followUp) {
+    fd.append('followUp', '1');
+    ['requestId', 'customerId', 'kind', 'lang', 'contactName'].forEach((k) => { if (followUp[k]) fd.append(k, String(followUp[k])); });
+  }
   fd.append('to', to || '');
   fd.append('cc', cc || '');
   fd.append('subject', subject || '');

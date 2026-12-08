@@ -75,7 +75,7 @@ export default function ResendMessage({ activity, customerId, onClose, onSent })
       <div className="field"><label>{isEmail ? t('Para (correo)') : t('Para (teléfono)')}</label><input value={to} onChange={(e) => setTo(e.target.value)} /></div>
       {isEmail && <div className="field"><label>{t('Asunto')}</label><input value={subject} onChange={(e) => setSubject(e.target.value)} /></div>}
       <div className="field"><label>{t('Mensaje')}</label><textarea rows={isEmail ? 14 : 5} value={body} onChange={(e) => setBody(e.target.value)} /></div>
-      {isEmail && !logged && <DirectSend mail={mail} to={to} subject={subject} body={body} onSent={log} />}
+      {isEmail && !logged && <DirectSend mail={mail} to={to} subject={subject} body={body} onSent={log} followUp={{ requestId: activity.request_id, customerId, kind: 'seguimiento' }} />}
       <div className="modal-footer" style={{ flexWrap: 'wrap' }}>
         <button type="button" className="btn" onClick={onClose}>{logged ? t('Cerrar') : t('Ahora no')}</button>
         <button type="button" className="btn" onClick={copy}>{t('📋 Copiar texto')}</button>

@@ -55,6 +55,13 @@ export default function MailSettings() {
             <>
               <div style={{ fontSize: 15 }}>✅ {t('Conectado como')} <strong>{st.email}</strong></div>
               <div className="muted" style={{ fontSize: 13, margin: '6px 0 12px' }}>{t('Los acuses, cotizaciones y reenvíos salen desde esta cuenta y quedan en tu carpeta Enviados de Outlook.')}</div>
+              {st.canTrackReplies ? (
+                <div className="muted" style={{ fontSize: 13, margin: '-6px 0 12px' }}>🔁 {t('Seguimiento automático activo: el ERP ve si el cliente respondió y, si no, le escribe de nuevo.')}</div>
+              ) : (
+                <div className="notice-banner" style={{ marginBottom: 12 }}>🔁 {t('Para el seguimiento automático, el ERP necesita ver si el cliente respondió. Pulsa "Volver a conectar" y acepta el nuevo permiso (leer correo). Solo se hace una vez.')}
+                  <div style={{ marginTop: 8 }}><button className="btn btn-primary btn-sm" onClick={connect} disabled={busy}>{t('🔗 Volver a conectar')}</button></div>
+                </div>
+              )}
               <div className="row-actions">
                 <button className="btn" onClick={connect} disabled={busy}>{t('Conectar otra cuenta')}</button>
                 <button className="btn btn-danger" onClick={disconnect}>{t('Desconectar')}</button>

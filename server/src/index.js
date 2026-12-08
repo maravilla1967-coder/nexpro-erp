@@ -112,6 +112,7 @@ app.use('/api/customers', require('./routes/customers'));
 app.use('/api/crm', require('./routes/crm'));
 app.use('/api/options', require('./routes/options'));
 app.use('/api/mail', require('./routes/mail'));
+app.use('/api/followups', require('./routes/followups'));
 app.use('/api/products', require('./routes/products'));
 app.use('/api/suppliers', require('./routes/suppliers'));
 app.use('/api/purchase-orders', require('./routes/purchaseOrders'));
@@ -154,4 +155,6 @@ app.use((err, req, res, next) => {
 
 app.listen(PORT, () => {
   console.log(`Nexpro ERP API escuchando en puerto ${PORT}`);
+  // Seguimiento automático de correos sin respuesta (cada 10 minutos)
+  require('./utils/followups').startScheduler();
 });

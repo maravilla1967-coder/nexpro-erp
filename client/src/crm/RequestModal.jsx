@@ -28,6 +28,7 @@ export default function RequestModal({ id, onClose, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [resend, setResend] = useState(null);
   const [serviceOpen, setServiceOpen] = useState(false);
+  const [followups, setFollowups] = useState([]);
   const navigate = useNavigate();
 
   function load() {
@@ -38,6 +39,8 @@ export default function RequestModal({ id, onClose, onChanged }) {
   }
   const loadCatalog = () => api.get('/crm/catalog').then(setCatalog).catch(() => {});
   useEffect(() => { load(); loadCatalog(); }, [id]);
+  // Seguimiento automático de correo de esta solicitud (si lo hay)
+  useEffect(() => { api.get(`/followups/by-request/${id}`).then(setFollowups).catch(() => setFollowups([])); }, [id, r && r.quote_sent_at, r && r.ack_sent_at, composer]);
 
   async function update(patch) {
     setError('');
@@ -197,6 +200,14 @@ export default function RequestModal({ id, onClose, onChanged }) {
         </div>
       ))}
       {resend && <ResendMessage activity={resend} customerId={r.customer_id} onClose={() => setResend(null)} onSent={load} />}
+
+      {followups[0] && (() => {
+        const f = followups[0];
+        const label = { activo: `🔁 ${t('Seguimiento automático activo')} — ${f.step}/${f.max_steps}${f.next_step ? ` · ${t('próximo')}: ${t(f.next_approach)}, ${String(f.next_at || '').slice(0, 10)}` : ''}`,
+          pausado: `⏸ ${t('Seguimiento en pausa')}`, respondido: `✅ ${t('El cliente respondió el correo')} (${String(f.reply_at || '').slice(0, 10)})`,
+          sin_respuesta: `⚠️ ${t('Sin respuesta después de 4 seguimientos — toca llamarlo')}`, detenido: `⏹ ${t('Seguimiento detenido')}: ${f.stop_reason || ''}`, reemplazado: null }[f.status];
+        return label ? <div className="muted" style={{ fontSize: 13, marginTop: 10 }}>{label} · <Link to="/crm/seguimientos">{t('Ver seguimientos')}</Link></div> : null;
+      })()}
 
       <div className="modal-footer" style={{ flexWrap: 'wrap' }}>
         {isAdmin ? <button type="button" className="btn btn-danger" onClick={remove} style={{ marginRight: 'auto' }}>{t('Eliminar')}</button> : <span style={{ marginRight: 'auto' }} />}
