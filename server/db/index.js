@@ -179,6 +179,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS mail_followups (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 )`);
+tryAlter('ALTER TABLE mail_followups ADD COLUMN outcome TEXT');
 try { db.exec('CREATE INDEX IF NOT EXISTS idx_followups_status ON mail_followups(status, next_at)'); } catch (e) {}
 try { db.exec('CREATE INDEX IF NOT EXISTS idx_contacts_customer ON contacts(customer_id)'); } catch (e) {}
 

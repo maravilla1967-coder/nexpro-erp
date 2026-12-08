@@ -205,6 +205,7 @@ export default function RequestModal({ id, onClose, onChanged }) {
         const f = followups[0];
         const label = { activo: `🔁 ${t('Seguimiento automático activo')} — ${f.step}/${f.max_steps}${f.next_step ? ` · ${t('próximo')}: ${t(f.next_approach)}, ${String(f.next_at || '').slice(0, 10)}` : ''}`,
           pausado: `⏸ ${t('Seguimiento en pausa')}`, respondido: `✅ ${t('El cliente respondió el correo')} (${String(f.reply_at || '').slice(0, 10)})`,
+          pospuesto: `📅 ${t('El cliente pidió más adelante: se le escribe de nuevo el')} ${String(f.next_at || '').slice(0, 10)}`,
           sin_respuesta: `⚠️ ${t('Sin respuesta después de 4 seguimientos — toca llamarlo')}`, detenido: `⏹ ${t('Seguimiento detenido')}: ${f.stop_reason || ''}`, reemplazado: null }[f.status];
         return label ? <div className="muted" style={{ fontSize: 13, marginTop: 10 }}>{label} · <Link to="/crm/seguimientos">{t('Ver seguimientos')}</Link></div> : null;
       })()}

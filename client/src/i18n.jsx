@@ -5,6 +5,17 @@ import React, { createContext, useCallback, useContext, useState } from 'react';
 // clave de traducción, y t() devuelve el inglés cuando el idioma activo es 'en'.
 const DICT = {
   // ===== Seguimiento automático de correo =====
+  'en 3 meses': 'in 3 months',
+  '🔥 Interesado — se le pidió la aprobación / PO': '🔥 Interested — asked for approval / PO',
+  '✏️ Pidió cambios — se le preguntó qué cambiar': '✏️ Asked for changes — asked what to change',
+  '📅 Más adelante — se le escribe de nuevo en unos 3 meses': '📅 Later — will write again in about 3 months',
+  '❌ Tomó otra decisión — solicitud marcada perdida': '❌ Went another way — request marked lost',
+  '👤 Respondió algo que necesita una persona': '👤 Replied with something that needs a person',
+  'Si el cliente no responde, el ERP le vuelve a escribir con otro enfoque (hasta 4 veces). Si responde con una de las opciones, le contesta y actúa solo; si pregunta algo, te avisa.': 'If the customer does not reply, the ERP writes again with a different approach (up to 4 times). If they reply with one of the options, it answers and acts on its own; if they ask something, it lets you know.',
+  'El cliente pidió más adelante: se le escribe de nuevo el': 'The customer asked for later: will write again on',
+  'Recordar aprobación / PO': 'Approval / PO reminder',
+  'Recordar cambios': 'Changes reminder',
+  'Retomar después de unos meses': 'Pick up again after a few months',
   'Seguimientos': 'Follow-ups',
   'Seguimientos de correo': 'Email follow-ups',
   'Si el cliente no responde, el ERP le vuelve a escribir con otro enfoque (hasta 4 veces) y se detiene en cuanto responde.': 'If the customer does not reply, the ERP writes again with a different approach (up to 4 times) and stops as soon as they reply.',

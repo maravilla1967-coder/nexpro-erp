@@ -7,8 +7,9 @@ import { useI18n } from '../i18n.jsx';
 const FILTERS = [['activos', 'Activos'], ['respondido', 'Respondieron'], ['sin_respuesta', 'Sin respuesta'], ['detenido', 'Detenidos'], ['todos', 'Todos']];
 const STATUS = {
   activo: ['green', 'activo'], pausado: ['amber', 'en pausa'], respondido: ['blue', 'respondió'],
-  sin_respuesta: ['red', 'sin respuesta'], detenido: ['gray', 'detenido'], reemplazado: ['gray', 'reemplazado'],
+  sin_respuesta: ['red', 'sin respuesta'], pospuesto: ['blue', 'en 3 meses'], detenido: ['gray', 'detenido'], reemplazado: ['gray', 'reemplazado'],
 };
+const OUTCOME = { interesado: '🔥 Interesado — se le pidió la aprobación / PO', cambios: '✏️ Pidió cambios — se le preguntó qué cambiar', mas_adelante: '📅 Más adelante — se le escribe de nuevo en unos 3 meses', perdido: '❌ Tomó otra decisión — solicitud marcada perdida', respuesta_libre: '👤 Respondió algo que necesita una persona' };
 const when = (s) => (s ? new Date(/Z|[+-]\d\d:?\d\d$/.test(s) ? s : `${String(s).replace(' ', 'T')}Z`).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—');
 
 // Seguimientos automáticos de correo: qué cliente, en qué paso va, cuándo sale el próximo y qué
@@ -39,7 +40,7 @@ export default function FollowupsList() {
       <div className="topbar">
         <div>
           <h1>{t('Seguimientos de correo')}</h1>
-          <div className="sub">{t('Si el cliente no responde, el ERP le vuelve a escribir con otro enfoque (hasta 4 veces) y se detiene en cuanto responde.')}</div>
+          <div className="sub">{t('Si el cliente no responde, el ERP le vuelve a escribir con otro enfoque (hasta 4 veces). Si responde con una de las opciones, le contesta y actúa solo; si pregunta algo, te avisa.')}</div>
         </div>
       </div>
       <div className="content">
@@ -64,18 +65,19 @@ export default function FollowupsList() {
                       <td>{f.step}/{f.max_steps}</td>
                       <td><span className={`pill ${color}`}>{t(label)}</span></td>
                       <td style={{ fontSize: 13, maxWidth: 320 }}>
-                        {f.status === 'activo' && f.next_step && <>{t('Seguimiento')} {f.next_step} — {t(f.next_approach)}<div className="muted">{when(f.next_at)}</div></>}
+                        {['activo', 'pospuesto'].includes(f.status) && f.next_step && <>{t('Seguimiento')} {f.next_step} — {t(f.next_approach)}<div className="muted">{when(f.next_at)}</div></>}
                         {f.status === 'activo' && !f.next_step && <span className="muted">{t('Último plazo para responder:')} {when(f.next_at)}</span>}
-                        {f.status === 'respondido' && <><strong>{f.reply_from}</strong> · {when(f.reply_at)}<div className="muted">“{String(f.reply_preview || '').slice(0, 140)}”</div></>}
-                        {['detenido', 'sin_respuesta', 'reemplazado', 'pausado'].includes(f.status) && <span className="muted">{f.stop_reason}</span>}
+                        {f.outcome && <div style={{ fontWeight: 600 }}>{t(OUTCOME[f.outcome] || f.outcome)}</div>}
+                        {f.reply_at && <><strong>{f.reply_from}</strong> · {when(f.reply_at)}<div className="muted">“{String(f.reply_preview || '').slice(0, 140)}”</div></>}
+                        {['detenido', 'sin_respuesta', 'reemplazado', 'pausado', 'respondido'].includes(f.status) && f.stop_reason && <span className="muted">{f.stop_reason}</span>}
                         {f.last_error && <div className="text-danger" style={{ fontSize: 12 }}>{f.last_error} {/conect/i.test(f.last_error) && <Link to="/mi-correo">{t('Ir a Mi correo')}</Link>}</div>}
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}>
-                        {['activo', 'pausado'].includes(f.status) && (
+                        {['activo', 'pausado', 'pospuesto'].includes(f.status) && (
                           <>
                             {f.next_step && <button type="button" className="link-btn" onClick={() => showPreview(f)}>{t('Ver próximo')}</button>}{' '}
                             {f.next_step && <button type="button" className="link-btn" disabled={busy === f.id} onClick={() => act(f, 'send-now')}>{t('Enviar ya')}</button>}{' '}
-                            {f.status === 'activo'
+                            {f.status !== 'pausado'
                               ? <button type="button" className="link-btn" disabled={busy === f.id} onClick={() => act(f, 'pause')}>{t('Pausar')}</button>
                               : <button type="button" className="link-btn" disabled={busy === f.id} onClick={() => act(f, 'resume')}>{t('Reanudar')}</button>}{' '}
                             <button type="button" className="link-btn" style={{ color: 'var(--red)' }} disabled={busy === f.id} onClick={() => act(f, 'stop')}>{t('Detener')}</button>

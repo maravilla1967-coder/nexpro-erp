@@ -146,6 +146,12 @@ async function sendFollowupMail(userId, { to, subject, body, conversationId }) {
   return { threaded: false };
 }
 
+// Contesta directamente el correo del cliente (va a quien escribió, en el mismo hilo)
+async function replyToMessage(userId, messageId, body) {
+  const { data: draft } = await graph(userId, 'POST', `/me/messages/${encodeURIComponent(messageId)}/createReply`, { comment: body });
+  await graph(userId, 'POST', `/me/messages/${encodeURIComponent(draft.id)}/send`);
+}
+
 // ¿Respondió el cliente después de `since`? Busca en el hilo y también correos nuevos que el
 // cliente haya mandado por separado. Devuelve { at, from, preview } o null.
 async function findReply(userId, { conversationId, to, since }) {
@@ -171,7 +177,7 @@ async function findReply(userId, { conversationId, to, since }) {
   }
   if (!hits.length) return null;
   hits.sort((a, b) => String(a.receivedDateTime).localeCompare(String(b.receivedDateTime)));
-  return { at: hits[0].receivedDateTime, from: fromOf(hits[0]), preview: String(hits[0].bodyPreview || '').slice(0, 400) };
+  return { id: hits[0].id, at: hits[0].receivedDateTime, from: fromOf(hits[0]), preview: String(hits[0].bodyPreview || '').slice(0, 400) };
 }
 
 // Estados de autorización pendientes (state → usuario), válidos 15 minutos.
@@ -288,4 +294,5 @@ module.exports = router;
 module.exports.publicRouter = publicRouter;
 module.exports.sendFollowupMail = sendFollowupMail;
 module.exports.findReply = findReply;
+module.exports.replyToMessage = replyToMessage;
 module.exports.GraphError = GraphError;

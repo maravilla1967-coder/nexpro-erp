@@ -68,6 +68,12 @@ const SIGNATURE = {
 };
 const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 const APPROACH = ['Revisión amable', 'Ayuda / ajustes', 'Pregunta fácil', 'Cierre'];
+function approachFor(f, step) {
+  if (f.kind === 'espera_po') return step === 1 ? 'Recordar aprobación / PO' : 'Cierre';
+  if (f.kind === 'espera_cambios') return step === 1 ? 'Recordar cambios' : 'Cierre';
+  if (f.kind === 'reactivacion' && step === 1) return 'Retomar después de unos meses';
+  return APPROACH[step - 1];
+}
 
 function whatWasSent(f, lang) {
   const so = f.sales_order_id ? get('SELECT number FROM sales_orders WHERE id = ?', [f.sales_order_id]) : null;
@@ -89,6 +95,21 @@ function followupText(f, step) {
   const sig = SIGNATURE[lang](user && user.name);
   const name = firstName(f.contact_name);
   const thing = whatWasSent(f, lang);
+  // Después de "1 interesado" o "2 cambios": un recordatorio puntual y luego el cierre
+  if (f.kind === 'espera_po' || f.kind === 'espera_cambios') {
+    if (step === 1) {
+      const po = f.kind === 'espera_po';
+      return lang === 'es'
+        ? `${name ? `Hola ${name},` : 'Hola,'}\n\n${po ? `Le recuerdo que para avanzar con ${thing} solo necesitamos su aprobación por escrito o la orden de compra (PO). ¿Le ayudo con algo para poder enviarla?` : `Quedo atento a los cambios que quiere en ${thing} (especificaciones, presupuesto o tiempo de entrega) para enviarle la versión actualizada.`}\n\n${sig}`
+        : `${name ? `Hi ${name},` : 'Hello,'}\n\n${po ? `Just a reminder: to move forward with ${thing} we only need your written approval or the purchase order (PO). Is there anything I can help with so you can send it?` : `I am waiting for the changes you would like on ${thing} (specs, budget or delivery time) so I can send you the updated version.`}\n\n${sig}`;
+    }
+    step = 4;
+  }
+  if (f.kind === 'reactivacion' && step === 1) {
+    return lang === 'es'
+      ? `${name ? `Hola ${name},` : 'Hola,'}\n\nHace unos meses me pidió que le escribiera más adelante sobre ${thing}. ¿Es un buen momento para retomarlo? Si quiere, le envío la información actualizada con precios y tiempos de entrega de hoy.\n\n${sig}`
+      : `${name ? `Hi ${name},` : 'Hello,'}\n\nA few months ago you asked me to check back with you about ${thing}. Is this a good time to pick it up again? If you like, I can send you updated information with today's pricing and delivery times.\n\n${sig}`;
+  }
   if (lang === 'es') {
     const hi = name ? `Hola ${name},` : 'Hola,';
     return [
@@ -131,7 +152,7 @@ function startFollowup({ userId, customerId, requestId, kind, lang, to, contactN
   const toAddr = (Array.isArray(to) ? to : [to]).filter(Boolean).join(', ');
   // Un solo seguimiento activo por solicitud y destinatario: el nuevo correo lo reemplaza
   if (rq) {
-    run(`UPDATE mail_followups SET status = 'reemplazado', stop_reason = 'Se envió un correo nuevo', updated_at = ? WHERE request_id = ? AND status IN ('activo','pausado')`, [nowIso(), rq.id]);
+    run(`UPDATE mail_followups SET status = 'reemplazado', stop_reason = 'Se envió un correo nuevo', updated_at = ? WHERE request_id = ? AND status IN ('activo','pausado','pospuesto')`, [nowIso(), rq.id]);
   }
   const id = run(`INSERT INTO mail_followups (user_id, customer_id, request_id, sales_order_id, kind, lang, to_addr, contact_name, subject, conversation_id, max_steps, status, next_at, last_sent_at)
                   VALUES (?,?,?,?,?,?,?,?,?,?,?,'activo',?,?)`,
@@ -158,6 +179,7 @@ function concreteInCrm(f) {
   }
   // El cliente llamó, escribió o vino y quedó registrado en el CRM después del correo
   const inbound = get(`SELECT type, subject FROM activities WHERE customer_id = ? AND direction = 'entrante'
+                       AND subject NOT LIKE '%Respuesta del cliente (%'
                        AND COALESCE(occurred_at, created_at) > ? ORDER BY COALESCE(occurred_at, created_at) LIMIT 1`, [f.customer_id, f.started_at]);
   if (inbound) return `El cliente se comunicó (${inbound.type}): ${inbound.subject}`;
   return null;
@@ -169,11 +191,104 @@ function stop(f, status, reason, extra = {}) {
   [status, reason, extra.at || null, extra.from || null, extra.preview || null, nowIso(), f.id]);
 }
 
-// Respuesta del cliente encontrada en Outlook: se detiene y se deja la tarea de contestarle
-function onReply(f, reply) {
-  stop(f, 'respondido', 'El cliente respondió el correo', reply);
-  logActivity(f, { type: 'email', direction: 'entrante', subject: `Respuesta del cliente (${reply.from})`, notes: reply.preview, msg: { to: null, subject: f.subject, body: reply.preview } });
-  logActivity(f, { type: 'tarea', done: 0, dueDate: nowIso().slice(0, 10), subject: 'Contestar al cliente: respondió el correo (seguimiento detenido)', notes: reply.preview });
+// ---------- Respuesta del cliente: el ERP actúa solo ----------
+// Se lee la primera línea de la respuesta. Si es una de las opciones del correo 3 (o una frase
+// equivalente), el ERP contesta y actúa sin intervención:
+//   1 sigue interesado → pide la aprobación / orden de compra para avanzar
+//   2 cambios          → pregunta qué cambiar y sigue pendiente de su respuesta
+//   3 más adelante     → lo vuelve a contactar solo en 3 meses
+//   4 otra decisión    → agradece y marca la solicitud como perdida
+// Cualquier otra respuesta (una pregunta, un precio…) necesita una persona: se detiene y se avisa.
+const REACTIVATE_DAYS = 63; // ≈ 3 meses en días hábiles
+
+// Primera línea con contenido (sin saludo tipo "Hola Jorge," / "Hi," ni texto citado)
+function firstLine(text) {
+  return String(text || '').split(/\r?\n/).map((x) => x.trim())
+    .find((x) => x && !/^>/.test(x) && !/^(hola|hi|hello|hey|dear|estimad[oa]|buen(os|as)? (d[ií]as|tardes|noches)|good (morning|afternoon|evening))\b[^.?!]{0,40}[,:!]?$/i.test(x)) || '';
+}
+function classifyReply(text) {
+  const all = String(text || '').split(/\n(?:-{2,}|_{2,}|From:|De:|On .+wrote:|El .+escribió:)/)[0].slice(0, 300);
+  // Si pregunta algo, contesta una persona (no se responde en automático encima de una pregunta)
+  if (all.includes('?')) return null;
+  const line = firstLine(all);
+  const num = line.match(/^(?:opci[oó]n|option|#|n[uú]mero|number)?\s*([1-4])(?:[\s.)\-:,!]|$)/i);
+  if (num) return Number(num[1]);
+  if (/no (nos |me )?interesa|not interested|(went|go|going) (in |with )?(another|a different) (direction|option|vendor)|otra decisi[oó]n|ya compramos|already (bought|purchased)|no gracias|no thanks/i.test(all)) return 4;
+  if (/m[aá]s adelante|ahora no|not (right )?now|in a few months|en unos meses|next year|el pr[oó]ximo a[nñ]o|check back later/i.test(all)) return 3;
+  if (/^(s[ií],? )?(me|nos) interesa|^seguimos interesados|still interested|^(yes|s[ií])[,.!]? (we are |I am |I'm |we're )?interested|send (me )?the next step|let'?s (move|go) forward/i.test(line)) return 1;
+  return null;
+}
+
+const OUTCOME = { 1: 'interesado', 2: 'cambios', 3: 'mas_adelante', 4: 'perdido' };
+function autoAnswer(f, choice) {
+  const lang = f.lang === 'es' ? 'es' : 'en';
+  const user = f.user_id ? get('SELECT name FROM users WHERE id = ?', [f.user_id]) : null;
+  const sig = SIGNATURE[lang](user && user.name);
+  const name = firstName(f.contact_name);
+  const hi = lang === 'es' ? (name ? `Hola ${name},` : 'Hola,') : (name ? `Hi ${name},` : 'Hello,');
+  const thing = whatWasSent(f, lang);
+  const es = {
+    1: `${hi}\n\n¡Excelente, gracias por confirmar! Para avanzar con ${thing} solo necesitamos su aprobación por escrito o su orden de compra (PO). Con eso le confirmamos el tiempo de entrega y los siguientes pasos.\n\nPuede responder este mismo correo con la PO o la aprobación.\n\n${sig}`,
+    2: `${hi}\n\nCon gusto la ajustamos. ¿Qué le gustaría cambiar — especificaciones, presupuesto o tiempo de entrega? Respóndame aquí con los detalles y le envío ${thing} actualizada.\n\n${sig}`,
+    3: `${hi}\n\nEntendido, gracias por avisarme. Le escribo de nuevo en unos meses. Si antes necesita algo, responda este correo o llame al 786-631-5922.\n\n${sig}`,
+    4: `${hi}\n\nGracias por avisarnos; lo tenemos en cuenta. Cuando necesite equipos, servicio o repuestos, con gusto le ayudamos — solo responda este correo o llame al 786-631-5922.\n\n${sig}`,
+  };
+  const en = {
+    1: `${hi}\n\nGreat, thank you for confirming! To move forward with ${thing} we only need your written approval or your purchase order (PO). With that we will confirm the delivery time and the next steps.\n\nYou can simply reply to this email with the PO or your approval.\n\n${sig}`,
+    2: `${hi}\n\nHappy to adjust it. What would you like to change — specs, budget or delivery time? Reply here with the details and I will send you an updated version of ${thing}.\n\n${sig}`,
+    3: `${hi}\n\nUnderstood, thank you for letting me know. I will reach out again in a few months. If you need anything before then, just reply to this email or call 786-631-5922.\n\n${sig}`,
+    4: `${hi}\n\nThank you for letting us know. Whenever you need equipment, service or parts, we will be glad to help — just reply to this email or call 786-631-5922.\n\n${sig}`,
+  };
+  return (lang === 'es' ? es : en)[choice];
+}
+
+// Vuelve a dejar el seguimiento esperando respuesta desde ahora (sin repetir los primeros enfoques)
+function rearm(f, { step, nextAt, kind, maxSteps }) {
+  run(`UPDATE mail_followups SET status = 'activo', step = ?, kind = COALESCE(?, kind), max_steps = COALESCE(?, max_steps), started_at = ?, next_at = ?, stop_reason = NULL, last_error = NULL, updated_at = ? WHERE id = ?`,
+    [step, kind || null, maxSteps || null, nowIso(), nextAt, nowIso(), f.id]);
+}
+
+async function onReply(f, reply, mail) {
+  const choice = classifyReply(reply.preview);
+  logActivity(f, { type: 'email', direction: 'entrante', subject: `Respuesta del cliente (${reply.from})${choice ? ` — opción ${choice}: ${OUTCOME[choice].replace('_', ' ')}` : ''}`,
+    notes: reply.preview, msg: { to: null, subject: f.subject, body: reply.preview } });
+  run('UPDATE mail_followups SET reply_at = ?, reply_from = ?, reply_preview = ?, outcome = ? WHERE id = ?',
+    [reply.at || nowIso(), reply.from, reply.preview, choice ? OUTCOME[choice] : 'respuesta_libre', f.id]);
+
+  if (!choice) {
+    // Una pregunta, un precio, algo distinto: lo tiene que ver una persona
+    stop(f, 'respondido', 'El cliente respondió con algo que necesita una persona (no es una de las opciones)', reply);
+    logActivity(f, { type: 'tarea', done: 0, dueDate: nowIso().slice(0, 10), subject: 'El cliente respondió y necesita una respuesta personal', notes: reply.preview });
+    return 'manual';
+  }
+
+  const body = autoAnswer(f, choice);
+  try {
+    if (reply.id) await mail.replyToMessage(f.user_id, reply.id, body);
+    else await mail.sendFollowupMail(f.user_id, { to: f.to_addr.split(/,\s*/), subject: f.subject, body, conversationId: f.conversation_id });
+  } catch (e) {
+    stop(f, 'respondido', `El cliente eligió la opción ${choice}, pero no se pudo enviar la respuesta automática: ${e.message}`, reply);
+    logActivity(f, { type: 'tarea', done: 0, dueDate: nowIso().slice(0, 10), subject: `Contestar al cliente (opción ${choice}): falló la respuesta automática`, notes: e.message });
+    return 'error';
+  }
+  logActivity(f, { type: 'email', direction: 'saliente', subject: `Respuesta automática a la opción ${choice} enviada a ${reply.from}`, notes: body, msg: { to: reply.from, subject: `RE: ${f.subject || ''}`, body } });
+
+  if (choice === 1) {
+    // Interesado: se le pidió la PO / aprobación; si no la manda, se le recuerda una vez y luego el cierre
+    rearm(f, { step: 0, maxSteps: 2, kind: 'espera_po', nextAt: nextBusinessMorning(new Date(), WAIT[1]) });
+    if (f.request_id) run("UPDATE crm_requests SET priority = CASE WHEN priority IN ('baja','normal') THEN 'alta' ELSE priority END, updated_at = ? WHERE id = ?", [nowIso(), f.request_id]);
+  } else if (choice === 2) {
+    // Cambios: queda esperando los detalles; si no llegan, un recordatorio y luego el cierre
+    rearm(f, { step: 0, maxSteps: 2, kind: 'espera_cambios', nextAt: nextBusinessMorning(new Date(), WAIT[1]) });
+  } else if (choice === 3) {
+    // Más adelante: se le vuelve a escribir solo en unos 3 meses y sigue el ciclo normal
+    rearm(f, { step: 0, maxSteps: MAX_STEPS, kind: 'reactivacion', nextAt: nextBusinessMorning(new Date(), REACTIVATE_DAYS) });
+    run("UPDATE mail_followups SET status = 'pospuesto' WHERE id = ?", [f.id]);
+  } else if (choice === 4) {
+    stop(f, 'respondido', 'El cliente tomó otra decisión (opción 4): solicitud marcada como perdida', reply);
+    if (f.request_id) run("UPDATE crm_requests SET status = 'perdida', updated_at = ? WHERE id = ? AND status NOT IN ('ganada')", [nowIso(), f.request_id]);
+  }
+  return OUTCOME[choice];
 }
 
 // ---------- Ciclo: revisar respuestas y enviar los seguimientos que tocan ----------
@@ -184,13 +299,13 @@ async function runFollowups({ force = false, onlyId = null } = {}) {
   const mail = require('../routes/mail');
   const out = { checked: 0, replied: 0, sent: 0, closed: 0, errors: 0 };
   try {
-    const list = all(`SELECT * FROM mail_followups WHERE status = 'activo' ${onlyId ? 'AND id = ?' : ''} ORDER BY next_at`, onlyId ? [onlyId] : []);
+    const list = all(`SELECT * FROM mail_followups WHERE status IN ('activo','pospuesto') ${onlyId ? 'AND id = ?' : ''} ORDER BY next_at`, onlyId ? [onlyId] : []);
     for (const f of list) {
       out.checked += 1;
       const now = new Date();
       const due = force || (f.next_at && ms(f.next_at) <= now.getTime());
       // Revisar respuestas: cuando toca enviar, o cada hora para avisar pronto
-      const checkNow = due || !f.last_checked_at || now.getTime() - ms(f.last_checked_at) > 3600000;
+      const checkNow = due || !f.last_checked_at || now.getTime() - ms(f.last_checked_at) > 15 * 60000;
       if (!checkNow) continue;
 
       const reason = concreteInCrm(f);
@@ -208,7 +323,7 @@ async function runFollowups({ force = false, onlyId = null } = {}) {
         continue;
       }
       run('UPDATE mail_followups SET last_checked_at = ?, last_error = NULL WHERE id = ?', [nowIso(), f.id]);
-      if (reply) { onReply(f, reply); out.replied += 1; continue; }
+      if (reply) { await onReply(f, reply, mail); out.replied += 1; continue; }
       if (!due) continue;
       if (!force && !officeHours(now)) continue;
 
@@ -220,13 +335,14 @@ async function runFollowups({ force = false, onlyId = null } = {}) {
         continue;
       }
 
+      if (f.status === 'pospuesto') run("UPDATE mail_followups SET status = 'activo' WHERE id = ?", [f.id]);
       const step = f.step + 1;
       const body = followupText(f, step);
       try {
         const r = await mail.sendFollowupMail(f.user_id, { to: f.to_addr.split(/,\s*/), subject: f.subject, body, conversationId: f.conversation_id });
         run('UPDATE mail_followups SET step = ?, last_sent_at = ?, next_at = ?, updated_at = ? WHERE id = ?',
           [step, nowIso(), nextBusinessMorning(now, WAIT[step]), nowIso(), f.id]);
-        logActivity(f, { type: 'email', direction: 'saliente', subject: `Seguimiento automático ${step}/${f.max_steps} (${APPROACH[step - 1]}) enviado a ${f.to_addr}${r.threaded ? '' : ' (correo nuevo)'}`,
+        logActivity(f, { type: 'email', direction: 'saliente', subject: `Seguimiento automático ${step}/${f.max_steps} (${approachFor(f, step)}) enviado a ${f.to_addr}${r.threaded ? '' : ' (correo nuevo)'}`,
           notes: body, msg: { to: f.to_addr, subject: `RE: ${f.subject || ''}`, body } });
         out.sent += 1;
       } catch (e) {
@@ -245,4 +361,4 @@ function startScheduler() {
   setInterval(tick, 10 * 60000);
 }
 
-module.exports = { startFollowup, runFollowups, startScheduler, followupText, nextBusinessMorning, officeHours, APPROACH, MAX_STEPS };
+module.exports = { approachFor, classifyReply, startFollowup, runFollowups, startScheduler, followupText, nextBusinessMorning, officeHours, APPROACH, MAX_STEPS };
