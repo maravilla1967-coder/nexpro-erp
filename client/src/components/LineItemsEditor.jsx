@@ -64,7 +64,7 @@ export default function LineItemsEditor({ items, setItems, products, services = 
               </td>
               {showPartNumber && <td><input className="mono" value={it.vendorPartNumber || ''} placeholder={t('Ej. 279758')} onChange={(e) => update(idx, 'vendorPartNumber', e.target.value)} /></td>}
               <td><input value={it.description} onChange={(e) => update(idx, 'description', e.target.value)} /></td>
-              <td><input type="number" step="0.01" value={it.quantity} onChange={(e) => update(idx, 'quantity', e.target.value)} /></td>
+              <td><input type="number" step="1" value={it.quantity} onChange={(e) => update(idx, 'quantity', e.target.value)} /></td>
               <td><input type="number" step="0.01" value={it.unitPrice} onChange={(e) => update(idx, 'unitPrice', e.target.value)} /></td>
               <td className="text-right">${((parseFloat(it.quantity) || 0) * (parseFloat(it.unitPrice) || 0)).toLocaleString()}</td>
               <td><button type="button" className="link-btn" onClick={() => removeRow(idx)}>✕</button></td>
