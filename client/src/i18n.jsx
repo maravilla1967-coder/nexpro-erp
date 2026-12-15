@@ -1345,6 +1345,10 @@ const DICT = {
   'NIT / Identificación': 'Tax ID',
   Fuente: 'Source',
   'referido, web, llamada...': 'referral, web, call...',
+  'Certificado de exención de impuesto de ventas (sales tax)': 'Sales tax exemption certificate',
+  'Se subirá al guardar el cliente.': "Will be uploaded when the customer is saved.",
+  'Documentos del cliente': "Customer's documents",
+  'El cliente se creó, pero el certificado no se pudo subir:': "The customer was created, but the certificate could not be uploaded:",
 
   // Detalle de cliente
   'Sin industria': 'No industry',
@@ -1560,6 +1564,11 @@ const DICT = {
   'Firma del cliente — Acepta el pedido': 'Client signature — Accepts the order',
   'Los cambios se enviaron para autorización del administrador.': 'The changes were sent for administrator approval.',
   'La eliminación se envió para autorización del administrador.': 'The deletion was sent for administrator approval.',
+  'PO del cliente (opcional)': "Customer's PO (optional)",
+  'Número de la orden de compra que mandó el cliente': "Number of the purchase order the customer sent",
+  'PO cliente': 'Customer PO',
+  'Orden de compra del cliente': 'Customer purchase order',
+  'Guarda el pedido primero para poder adjuntar la orden de compra del cliente.': "Save the order first to attach the customer's purchase order.",
 
   // Vehículos
   'Recepción de Vehículos': 'Vehicle Reception',

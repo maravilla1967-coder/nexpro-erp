@@ -59,7 +59,7 @@ export function DuplicateWarning({ form, excludeId, onUse }) {
 }
 
 // Formulario de cliente (crear o editar) con roles, alias, idioma y, al crear, la primera persona de contacto.
-export default function CustomerForm({ form, setForm, excludeId, onUseExisting, withContact, contact, setContact }) {
+export default function CustomerForm({ form, setForm, excludeId, onUseExisting, withContact, contact, setContact, taxCertSection }) {
   const { t } = useI18n();
   const f = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const toggleRole = (k) => {
@@ -123,6 +123,12 @@ export default function CustomerForm({ form, setForm, excludeId, onUseExisting, 
         </div>
       </div>
       <div className="field"><label>{t('Notas')}</label><textarea rows={2} value={form.notes} onChange={f('notes')} /></div>
+      {taxCertSection && (
+        <div className="field">
+          <label>{t('Certificado de exención de impuesto de ventas (sales tax)')}</label>
+          {taxCertSection}
+        </div>
+      )}
       {withContact && (
         <>
           <div className="form-section">{t('Persona de contacto (quien llamó)')}</div>

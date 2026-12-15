@@ -235,6 +235,7 @@ router.get('/customers/:id/360', (req, res) => {
   const customer = get('SELECT * FROM customers WHERE id = ?', [id]);
   if (!customer) return res.status(404).json({ error: 'Cliente no encontrado' });
   if (customer.supplier_id) customer.supplier = get('SELECT id, name, code FROM suppliers WHERE id = ?', [customer.supplier_id]);
+  customer.documents = all('SELECT * FROM customer_documents WHERE customer_id = ? ORDER BY id', [id]);
 
   const contacts = all('SELECT * FROM contacts WHERE customer_id = ? ORDER BY is_primary DESC, active DESC, name', [id]);
   const requests = requestsFor('r.customer_id = ?', [id]);

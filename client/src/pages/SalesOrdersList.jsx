@@ -32,6 +32,8 @@ export default function SalesOrdersList() {
   const [editing, setEditing] = useState(null);
   const [customerId, setCustomerId] = useState('');
   const [items, setItems] = useState([{ productId: '', description: '', quantity: 1, unitPrice: 0 }]);
+  const [customerPoNumber, setCustomerPoNumber] = useState('');
+  const [uploadingDocs, setUploadingDocs] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -45,7 +47,8 @@ export default function SalesOrdersList() {
 
   function openNew() {
     setEditing(null);
-    setCustomerId(''); setItems([{ productId: '', description: '', quantity: 1, unitPrice: 0 }]); setError(''); setModalOpen(true);
+    setCustomerId(''); setItems([{ productId: '', description: '', quantity: 1, unitPrice: 0 }]);
+    setCustomerPoNumber(''); setError(''); setModalOpen(true);
   }
 
   async function openEdit(id) {
@@ -55,7 +58,30 @@ export default function SalesOrdersList() {
     setItems(so.items.length > 0
       ? so.items.map((i) => ({ productId: i.product_id || '', description: i.description, quantity: i.quantity, unitPrice: i.unit_price }))
       : [{ productId: '', description: '', quantity: 1, unitPrice: 0 }]);
+    setCustomerPoNumber(so.customer_po_number || '');
     setError(''); setModalOpen(true);
+  }
+
+  async function uploadSoDocs(fileList) {
+    if (!editing || !fileList || fileList.length === 0) return;
+    const fd = new FormData();
+    Array.from(fileList).forEach((file) => fd.append('files', file));
+    setUploadingDocs(true);
+    try {
+      const updated = await api.postForm(`/sales-orders/${editing.id}/attachments`, fd);
+      setEditing(updated);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploadingDocs(false);
+    }
+  }
+
+  async function deleteSoDoc(attachmentId) {
+    if (!editing || !window.confirm(t('¿Eliminar este archivo adjunto?'))) return;
+    await api.del(`/sales-orders/${editing.id}/attachments/${attachmentId}`);
+    const updated = await api.get(`/sales-orders/${editing.id}`);
+    setEditing(updated);
   }
 
   // Abrir directo un pedido desde otra pantalla (p. ej. una solicitud del CRM): /pedidos?abrir=ID
@@ -69,6 +95,7 @@ export default function SalesOrdersList() {
     const payload = {
       customerId,
       items: items.filter((i) => i.description).map((i) => ({ productId: i.productId || null, description: i.description, quantity: parseFloat(i.quantity) || 0, unitPrice: parseFloat(i.unitPrice) || 0 })),
+      customerPoNumber: customerPoNumber.trim() || null,
     };
     try {
       if (editing) {
@@ -131,7 +158,11 @@ export default function SalesOrdersList() {
                 {ex.visible.map((so) => (
                   <tr key={so.id}>
                     <td><RowBox ex={ex} row={so} /></td>
-                    <td className="mono clickable" onClick={() => openEdit(so.id)}>{so.number}</td>
+                    <td className="mono clickable" onClick={() => openEdit(so.id)}>
+                      {so.number}
+                      {so.customer_po_number ? <div className="muted" style={{ fontSize: 11 }}>{t('PO cliente')}: {so.customer_po_number}</div> : null}
+                      {so.attachments_count > 0 ? <span className="muted" title={t('Orden de compra del cliente')}> 📎{so.attachments_count > 1 ? ` ${so.attachments_count}` : ''}</span> : null}
+                    </td>
                     <td>{so.customer_name}</td>
                     <td>
                       {so.invoice_id ? (
@@ -178,6 +209,31 @@ export default function SalesOrdersList() {
               <CustomerPicker required customers={customers} value={customerId} onChange={setCustomerId} />
             </div>
             <LineItemsEditor items={items} setItems={setItems} products={products} services={services} priceLabel="Precio unit." priceSourceField="selling_price" />
+
+            <div className="field" style={{ marginTop: 10 }}>
+              <label>{t('PO del cliente (opcional)')}</label>
+              <input className="mono" value={customerPoNumber} onChange={(e) => setCustomerPoNumber(e.target.value)}
+                placeholder={t('Número de la orden de compra que mandó el cliente')} />
+            </div>
+
+            <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--steel)', marginTop: 10, display: 'block' }}>{t('Orden de compra del cliente')}</label>
+            {editing ? (
+              <div className="file-list">
+                {(editing.attachments || []).map((a) => (
+                  <div className="file-list-item" key={a.id}>
+                    <a href={a.file_url} target="_blank" rel="noreferrer">{a.original_name || a.file_url.split('/').pop()}</a>
+                    <button type="button" className="link-btn admin-only" onClick={() => deleteSoDoc(a.id)}>✕</button>
+                  </div>
+                ))}
+                <label className="btn btn-sm" style={{ marginTop: 6, display: 'inline-block', cursor: 'pointer' }}>
+                  {uploadingDocs ? t('Subiendo…') : t('+ Adjuntar archivo')}
+                  <input type="file" multiple hidden disabled={uploadingDocs} onChange={(e) => { uploadSoDocs(e.target.files); e.target.value = ''; }} />
+                </label>
+              </div>
+            ) : (
+              <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>{t('Guarda el pedido primero para poder adjuntar la orden de compra del cliente.')}</div>
+            )}
+
             <div className="modal-footer">
               <button type="button" className="btn" onClick={() => setModalOpen(false)}>{t('Cancelar')}</button>
               <button type="submit" className="btn btn-primary">{t('Guardar')}</button>

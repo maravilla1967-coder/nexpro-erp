@@ -36,6 +36,7 @@ export default function CustomerDetail() {
   const [contactFilter, setContactFilter] = useState('');
   const [resend, setResend] = useState(null);
   const [opp, setOpp] = useState(null); // 'nueva' o id
+  const [uploadingDocs, setUploadingDocs] = useState(false);
   const openReq = params.get('solicitud');
 
   function load() { api.get(`/crm/customers/${id}/360`).then(setD).catch((e) => setError(e.message)); }
@@ -69,6 +70,21 @@ export default function CustomerDetail() {
   async function setVehicleContact(v, contactId) { await api.put(`/crm/vehicles/${v.id}/contact`, { contactId }); load(); }
   async function updateStage(o, stage) { await api.put(`/customers/opportunities/${o.id}`, { stage }); load(); }
   async function delOpp(o) { try { await api.del(`/customers/opportunities/${o.id}`); load(); } catch (e) { if (!e.pendingApproval) setError(e.message); } }
+
+  async function uploadTaxCert(fileList) {
+    if (!fileList || fileList.length === 0) return;
+    const fd = new FormData();
+    Array.from(fileList).forEach((file) => fd.append('files', file));
+    fd.append('docType', 'sales_tax_certificate');
+    setUploadingDocs(true);
+    try { await api.postForm(`/customers/${id}/documents`, fd); load(); }
+    catch (e) { setError(e.message); }
+    finally { setUploadingDocs(false); }
+  }
+  async function deleteDoc(docId) {
+    if (!window.confirm(t('¿Eliminar este archivo adjunto?'))) return;
+    await api.del(`/customers/${id}/documents/${docId}`); load();
+  }
 
   const TABS = [
     ['resumen', t('Historial completo')], ['contactos', `${t('Personas')} (${d.contacts.length})`], ['solicitudes', `${t('Solicitudes')} (${d.requests.length})`],
@@ -293,9 +309,9 @@ export default function CustomerDetail() {
             <div className="card">
               <div className="card-title">{t('Órdenes de pedido / cotizaciones')}</div>
               {d.salesOrders.length === 0 ? <div className="muted">—</div> : (
-                <table><thead><tr><th>{t('Número')}</th><th>{t('Fecha')}</th><th>{t('Persona')}</th><th>{t('Solicitud')}</th><th>{t('Estado')}</th><th className="text-right">{t('Total')}</th></tr></thead>
+                <table><thead><tr><th>{t('Número')}</th><th>{t('Fecha')}</th><th>{t('PO cliente')}</th><th>{t('Persona')}</th><th>{t('Solicitud')}</th><th>{t('Estado')}</th><th className="text-right">{t('Total')}</th></tr></thead>
                   <tbody>{d.salesOrders.map((so) => (
-                    <tr key={so.id}><td><Link to={`/pedidos/${so.id}/documento`} className="mono">{so.number}</Link></td><td className="muted">{shortDate(so.created_at)}</td><td>{so.contact_name || '—'}</td><td className="mono">{so.request_number || '—'}</td><td><Pill value={so.status} /></td><td className="text-right">{money(so.total)}</td></tr>
+                    <tr key={so.id}><td><Link to={`/pedidos/${so.id}/documento`} className="mono">{so.number}</Link></td><td className="muted">{shortDate(so.created_at)}</td><td className="mono muted">{so.customer_po_number || '—'}</td><td>{so.contact_name || '—'}</td><td className="mono">{so.request_number || '—'}</td><td><Pill value={so.status} /></td><td className="text-right">{money(so.total)}</td></tr>
                   ))}</tbody>
                 </table>
               )}
@@ -352,6 +368,24 @@ export default function CustomerDetail() {
             <div><strong>{t('Proveedor enlazado')}:</strong> {c.supplier ? `${c.supplier.name}${c.supplier.code ? ` (${c.supplier.code})` : ''}` : '—'}</div>
             <div><strong>{t('Cliente desde')}:</strong> {shortDate(s.first_invoice || c.created_at)}</div>
             <div style={{ gridColumn: '1 / -1' }}><strong>{t('Notas:')}</strong> {c.notes || '—'}</div>
+          </div>
+        )}
+
+        {tab === 'info' && (
+          <div className="card" style={{ marginTop: 16 }}>
+            <div className="card-title">{t('Certificado de exención de impuesto de ventas (sales tax)')}</div>
+            <div className="file-list">
+              {(c.documents || []).filter((doc) => doc.doc_type === 'sales_tax_certificate').map((doc) => (
+                <div className="file-list-item" key={doc.id}>
+                  <a href={doc.file_url} target="_blank" rel="noreferrer">{doc.original_name || doc.file_url.split('/').pop()}</a>
+                  <button type="button" className="link-btn admin-only" onClick={() => deleteDoc(doc.id)}>✕</button>
+                </div>
+              ))}
+              <label className="btn btn-sm" style={{ marginTop: 6, display: 'inline-block', cursor: 'pointer' }}>
+                {uploadingDocs ? t('Subiendo…') : t('+ Adjuntar archivo')}
+                <input type="file" multiple hidden disabled={uploadingDocs} onChange={(e) => { uploadTaxCert(e.target.files); e.target.value = ''; }} />
+              </label>
+            </div>
           </div>
         )}
       </div>

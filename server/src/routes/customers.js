@@ -2,9 +2,13 @@ const express = require('express');
 const { all, get, run, nowIso } = require('../../db');
 const { requireModuleEdit, requireAdmin } = require('../middleware/auth');
 const { mergeCustomers } = require('../utils/mergeCustomers');
+const { makeDocUploader } = require('../middleware/upload');
 
 const router = express.Router();
 router.use(requireModuleEdit('clientes'));
+
+// Documentos del cliente (certificado de exención de impuesto de ventas, etc.).
+const docUpload = makeDocUploader('customer-docs');
 
 // ---- Customers ----
 // Roles de la relación (puede tener varios): cliente, potencial, proveedor, dealer.
@@ -62,6 +66,7 @@ router.get('/:id', (req, res) => {
   customer.opportunities = all('SELECT * FROM opportunities WHERE customer_id = ? ORDER BY created_at DESC', [req.params.id]);
   customer.activities = all('SELECT * FROM activities WHERE customer_id = ? ORDER BY created_at DESC', [req.params.id]);
   customer.vehicles = all('SELECT * FROM vehicles WHERE customer_id = ? ORDER BY received_at DESC', [req.params.id]);
+  customer.documents = all('SELECT * FROM customer_documents WHERE customer_id = ? ORDER BY id', [req.params.id]);
   res.json(customer);
 });
 
@@ -226,6 +231,27 @@ router.put('/activities/:actId', (req, res) => {
 
 router.delete('/activities/:actId', (req, res) => {
   run('DELETE FROM activities WHERE id = ?', [req.params.actId]);
+  res.status(204).end();
+});
+
+// ---- Documentos del cliente (certificado de exención de impuesto de ventas, etc.) ----
+// docType (opcional, en el body del form-data) identifica de qué documento se trata,
+// p. ej. 'sales_tax_certificate'; sin él queda como documento general del cliente.
+router.post('/:id/documents', docUpload.array('files', 10), (req, res) => {
+  if (!get('SELECT id FROM customers WHERE id = ?', [req.params.id])) return res.status(404).json({ error: 'Cliente no encontrado' });
+  const docType = (req.body && req.body.docType) || null;
+  const files = req.files || [];
+  for (const f of files) {
+    run(
+      'INSERT INTO customer_documents (customer_id, doc_type, file_url, original_name) VALUES (?,?,?,?)',
+      [req.params.id, docType, `/uploads/customer-docs/${f.filename}`, f.originalname]
+    );
+  }
+  res.status(201).json(all('SELECT * FROM customer_documents WHERE customer_id = ? ORDER BY id', [req.params.id]));
+});
+
+router.delete('/:id/documents/:docId', (req, res) => {
+  run('DELETE FROM customer_documents WHERE id = ? AND customer_id = ?', [req.params.docId, req.params.id]);
   res.status(204).end();
 });
 

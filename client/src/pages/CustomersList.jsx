@@ -36,6 +36,7 @@ export default function CustomersList() {
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_CUSTOMER);
   const [contact, setContact] = useState(EMPTY_CONTACT);
+  const [taxCertFiles, setTaxCertFiles] = useState([]);
   const [error, setError] = useState('');
 
   function load() {
@@ -43,12 +44,19 @@ export default function CustomersList() {
   }
   useEffect(() => { load(); }, [q, status, role]);
 
-  function openNew() { setForm({ ...EMPTY_CUSTOMER, name: q }); setContact(EMPTY_CONTACT); setError(''); setModalOpen(true); }
+  function openNew() { setForm({ ...EMPTY_CUSTOMER, name: q }); setContact(EMPTY_CONTACT); setTaxCertFiles([]); setError(''); setModalOpen(true); }
 
   async function save(e) {
     e.preventDefault();
     try {
       const c = await api.post('/customers', { ...form, firstContact: contact });
+      if (taxCertFiles.length) {
+        const fd = new FormData();
+        taxCertFiles.forEach((file) => fd.append('files', file));
+        fd.append('docType', 'sales_tax_certificate');
+        try { await api.postForm(`/customers/${c.id}/documents`, fd); }
+        catch (docErr) { window.alert(`${t('El cliente se creó, pero el certificado no se pudo subir:')} ${docErr.message}`); }
+      }
       setModalOpen(false);
       navigate(`/clientes/${c.id}`);
     } catch (err) { setError(err.message); }
@@ -111,7 +119,22 @@ export default function CustomersList() {
           <form onSubmit={save}>
             {error && <div className="error-banner">{error}</div>}
             <CustomerForm form={form} setForm={setForm} withContact contact={contact} setContact={setContact}
-              onUseExisting={(d) => { setModalOpen(false); navigate(`/clientes/${d.id}`); }} />
+              onUseExisting={(d) => { setModalOpen(false); navigate(`/clientes/${d.id}`); }}
+              taxCertSection={(
+                <div className="file-list">
+                  {taxCertFiles.map((file, idx) => (
+                    <div className="file-list-item" key={idx}>
+                      <span>{file.name}</span>
+                      <button type="button" className="link-btn" onClick={() => setTaxCertFiles(taxCertFiles.filter((_, i) => i !== idx))}>✕</button>
+                    </div>
+                  ))}
+                  <label className="btn btn-sm" style={{ marginTop: 6, display: 'inline-block', cursor: 'pointer' }}>
+                    {t('+ Adjuntar archivo')}
+                    <input type="file" multiple hidden onChange={(e) => { setTaxCertFiles([...taxCertFiles, ...Array.from(e.target.files)]); e.target.value = ''; }} />
+                  </label>
+                  <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{t('Se subirá al guardar el cliente.')}</div>
+                </div>
+              )} />
             <div className="modal-footer">
               <button type="button" className="btn" onClick={() => setModalOpen(false)}>{t('Cancelar')}</button>
               <button type="submit" className="btn btn-primary">{t('Guardar')}</button>

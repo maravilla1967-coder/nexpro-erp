@@ -183,6 +183,25 @@ tryAlter('ALTER TABLE mail_followups ADD COLUMN outcome TEXT');
 try { db.exec('CREATE INDEX IF NOT EXISTS idx_followups_status ON mail_followups(status, next_at)'); } catch (e) {}
 try { db.exec('CREATE INDEX IF NOT EXISTS idx_contacts_customer ON contacts(customer_id)'); } catch (e) {}
 
+// Orden de compra (PO) que manda el cliente para un pedido, y su documento adjunto (PDF/foto).
+tryAlter('ALTER TABLE sales_orders ADD COLUMN customer_po_number TEXT');
+db.exec(`CREATE TABLE IF NOT EXISTS sales_order_attachments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sales_order_id INTEGER NOT NULL REFERENCES sales_orders(id) ON DELETE CASCADE,
+  file_url TEXT NOT NULL,
+  original_name TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+// Documentos del cliente (certificado de exención de impuesto de ventas, etc.).
+db.exec(`CREATE TABLE IF NOT EXISTS customer_documents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  doc_type TEXT,
+  file_url TEXT NOT NULL,
+  original_name TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+
 function all(sql, params = []) {
   const stmt = db.prepare(sql);
   return stmt.all(...params);

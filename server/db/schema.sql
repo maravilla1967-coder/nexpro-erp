@@ -20,6 +20,17 @@ CREATE TABLE IF NOT EXISTS customers (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Documentos del cliente (certificado de exención de impuesto de ventas, etc.).
+-- doc_type identifica de qué documento se trata; NULL/otro valor = documento general.
+CREATE TABLE IF NOT EXISTS customer_documents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  doc_type TEXT,
+  file_url TEXT NOT NULL,
+  original_name TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS contacts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
@@ -226,8 +237,20 @@ CREATE TABLE IF NOT EXISTS sales_orders (
   customer_id INTEGER NOT NULL REFERENCES customers(id),
   status TEXT NOT NULL DEFAULT 'pendiente',
   notes TEXT,
+  customer_po_number TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Orden de compra (PO) que el cliente envió para este pedido: el PDF/imagen del
+-- documento que manda el cliente, para tenerlo a la mano junto con su número (campo
+-- customer_po_number de arriba).
+CREATE TABLE IF NOT EXISTS sales_order_attachments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sales_order_id INTEGER NOT NULL REFERENCES sales_orders(id) ON DELETE CASCADE,
+  file_url TEXT NOT NULL,
+  original_name TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS sales_order_items (

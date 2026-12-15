@@ -2,13 +2,18 @@ const express = require('express');
 const { all, get, run, nowIso } = require('../../db');
 const { nextDocNumber } = require('../utils/numbering');
 const { requireModuleEdit } = require('../middleware/auth');
+const { makeDocUploader } = require('../middleware/upload');
 
 const router = express.Router();
 router.use(requireModuleEdit('pedidos'));
 
+// Orden de compra (PO) que manda el cliente para este pedido (PDF, foto, etc.).
+const docUpload = makeDocUploader('sales-order-docs');
+
 function withItems(so) {
   if (!so) return so;
   so.items = all('SELECT * FROM sales_order_items WHERE sales_order_id = ?', [so.id]);
+  so.attachments = all('SELECT * FROM sales_order_attachments WHERE sales_order_id = ? ORDER BY id', [so.id]);
   return so;
 }
 
@@ -27,8 +32,8 @@ function applyUpdate(id, b) {
   if (liveInvoice(id)) b = { ...b, status: 'facturado' };
   // El cliente también se puede cambiar al editar (antes se ignoraba y el pedido conservaba el cliente original).
   const customerId = b.customerId && get('SELECT id FROM customers WHERE id = ?', [b.customerId]) ? Number(b.customerId) : existing.customer_id;
-  run(`UPDATE sales_orders SET customer_id=?, status=?, notes=?, updated_at=? WHERE id=?`,
-    [customerId, b.status ?? existing.status, b.notes ?? existing.notes, nowIso(), id]);
+  run(`UPDATE sales_orders SET customer_id=?, status=?, notes=?, customer_po_number=?, updated_at=? WHERE id=?`,
+    [customerId, b.status ?? existing.status, b.notes ?? existing.notes, b.customerPoNumber ?? existing.customer_po_number, nowIso(), id]);
 
   if (Array.isArray(b.items)) {
     run('DELETE FROM sales_order_items WHERE sales_order_id = ?', [id]);
@@ -59,7 +64,8 @@ router.get('/', (req, res) => {
     `SELECT so.*, c.name as customer_name,
             (SELECT i.id FROM invoices i WHERE i.sales_order_id = so.id AND i.status NOT IN ('anulada','cancelado')) AS invoice_id,
             (SELECT i.number FROM invoices i WHERE i.sales_order_id = so.id AND i.status NOT IN ('anulada','cancelado')) AS invoice_number,
-            (SELECT COALESCE(SUM(i.quantity * i.unit_price), 0) FROM sales_order_items i WHERE i.sales_order_id = so.id) AS total
+            (SELECT COALESCE(SUM(i.quantity * i.unit_price), 0) FROM sales_order_items i WHERE i.sales_order_id = so.id) AS total,
+            (SELECT COUNT(*) FROM sales_order_attachments a WHERE a.sales_order_id = so.id) AS attachments_count
      FROM sales_orders so
      LEFT JOIN customers c ON c.id = so.customer_id ORDER BY so.created_at DESC`
   );
@@ -94,8 +100,8 @@ router.post('/', (req, res) => {
   // (ver asInvoiceNumber en invoices.js).
   const number = nextDocNumber('sales_orders', 'QT');
   const result = run(
-    `INSERT INTO sales_orders (number, customer_id, status, notes) VALUES (?,?,?,?)`,
-    [number, b.customerId, b.status || 'pendiente', b.notes || null]
+    `INSERT INTO sales_orders (number, customer_id, status, notes, customer_po_number) VALUES (?,?,?,?,?)`,
+    [number, b.customerId, b.status || 'pendiente', b.notes || null, b.customerPoNumber || null]
   );
   const soId = result.lastInsertRowid;
   for (const item of b.items) {
@@ -142,6 +148,25 @@ router.delete('/:id', (req, res) => {
     [req.params.id, `Eliminar el pedido ${existing.number}`, req.user.id]
   );
   res.status(202).json({ pending: true, approvalId: result.lastInsertRowid, message: 'La eliminación se envió para autorización del administrador.' });
+});
+
+// ---- Documentos adjuntos (la orden de compra que manda el cliente, etc.) ----
+router.post('/:id/attachments', docUpload.array('files', 10), (req, res) => {
+  const so = get('SELECT * FROM sales_orders WHERE id = ?', [req.params.id]);
+  if (!so) return res.status(404).json({ error: 'Pedido no encontrado' });
+  const files = req.files || [];
+  for (const f of files) {
+    run(
+      'INSERT INTO sales_order_attachments (sales_order_id, file_url, original_name) VALUES (?,?,?)',
+      [req.params.id, `/uploads/sales-order-docs/${f.filename}`, f.originalname]
+    );
+  }
+  res.status(201).json(withItems(get('SELECT * FROM sales_orders WHERE id = ?', [req.params.id])));
+});
+
+router.delete('/:id/attachments/:attachmentId', (req, res) => {
+  run('DELETE FROM sales_order_attachments WHERE id = ? AND sales_order_id = ?', [req.params.attachmentId, req.params.id]);
+  res.status(204).end();
 });
 
 router.service = { applyUpdate, applyDelete };
