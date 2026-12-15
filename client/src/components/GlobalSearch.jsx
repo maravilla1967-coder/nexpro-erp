@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
@@ -78,7 +79,10 @@ export default function GlobalSearch() {
 
   let runningIndex = -1;
 
-  return (
+  // Portal a document.body: la barra lateral usa position: sticky, lo que crea su propio
+  // contexto de apilamiento y dejaría este overlay (aunque sea position:fixed) atrapado detrás
+  // del contenido de .main en vez de taparlo.
+  return createPortal(
     <div className="global-search-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
       <div className="global-search-box" ref={boxRef}>
         <div className="global-search-input-row">
@@ -122,6 +126,7 @@ export default function GlobalSearch() {
           ))}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
