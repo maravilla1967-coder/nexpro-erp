@@ -31,7 +31,7 @@ export default function SerialsPage() {
   const { t } = useI18n();
   const [params] = useSearchParams();
   const [list, setList] = useState([]);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(params.get('q') || '');
   const [status, setStatus] = useState('');
   const [productId, setProductId] = useState(params.get('producto') || '');
   const [products, setProducts] = useState([]);

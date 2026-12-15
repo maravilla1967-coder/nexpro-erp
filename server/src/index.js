@@ -127,6 +127,7 @@ app.use('/api/payables', require('./routes/payables'));
 app.use('/api/service-vouchers', require('./routes/serviceVouchers'));
 app.use('/api/bank', require('./routes/bank'));
 app.use('/api/serials', require('./routes/serials'));
+app.use('/api/search', require('./routes/search'));
 
 // Servir el frontend compilado (producción)
 const clientDist = path.join(__dirname, '..', '..', 'client', 'dist');

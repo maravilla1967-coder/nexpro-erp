@@ -24,7 +24,7 @@ export default function OpportunitiesList() {
   const [params, setParams] = useSearchParams();
   const [data, setData] = useState({ list: [], total: 0, weighted: 0, byStage: [] });
   const [stage, setStage] = useState(params.get('etapa') || 'abiertas');
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(params.get('q') || '');
   const ex = useListExport({ rows: data.list });
   const openId = params.get('abrir');
   const opened = openId && data.list.find((o) => String(o.id) === String(openId));

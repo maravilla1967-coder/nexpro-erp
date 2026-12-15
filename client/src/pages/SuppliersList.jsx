@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import Modal from '../components/Modal.jsx';
 import { useI18n } from '../i18n.jsx';
@@ -22,9 +23,10 @@ const EMPTY = {
 
 export default function SuppliersList() {
   const { t } = useI18n();
+  const [params] = useSearchParams();
   const [list, setList] = useState([]);
   const ex = useListExport({ rows: list });
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(params.get('q') || '');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY);

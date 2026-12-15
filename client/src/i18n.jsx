@@ -1852,6 +1852,19 @@ const DICT = {
   'ver historial completo': 'view full history',
   'No hay seriales disponibles registrados para este producto.': 'No available serials recorded for this product.',
 
+  // Buscador global
+  'Clientes': 'Customers',
+  'Oportunidades': 'Opportunities',
+  'Pedidos (Órdenes de venta)': 'Orders (Sales orders)',
+  'Facturas': 'Invoices',
+  'Proveedores': 'Suppliers',
+  'Contactos': 'Contacts',
+  'Buscar en todo el ERP': 'Search the whole ERP',
+  'Buscar en todo el ERP (Ctrl+K)': 'Search the whole ERP (Ctrl+K)',
+  'Clientes, VIN, # de factura, producto, PO, serial…': 'Customers, VIN, invoice #, product, PO, serial…',
+  'Escribe al menos 2 letras para buscar en todo el ERP.': 'Type at least 2 letters to search the whole ERP.',
+  'No se encontraron resultados para': 'No results found for',
+
   // Toggle de idioma
   ES: 'ES',
   EN: 'EN',

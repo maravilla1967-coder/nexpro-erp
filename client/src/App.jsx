@@ -42,6 +42,7 @@ import AccountRegister from './pages/AccountRegister.jsx';
 import LoansPage from './pages/LoansPage.jsx';
 import { LoanStatementDocument, LoansReportDocument } from './pages/LoanReports.jsx';
 import HelpButton from './components/HelpButton.jsx';
+import GlobalSearch from './components/GlobalSearch.jsx';
 import ServiceVouchersList from './pages/ServiceVouchersList.jsx';
 import ServiceVoucherDocument from './pages/ServiceVoucherDocument.jsx';
 import SerialsPage from './pages/SerialsPage.jsx';
@@ -203,7 +204,8 @@ function MainShell() {
             <span>Trucks &amp; Equipment Corp.</span>
           </div>
         </div>
-        <div style={{ padding: '0 14px 10px' }}>
+        <div style={{ padding: '0 14px 10px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <GlobalSearch />
           <LanguageToggle />
         </div>
         {NAV.map((group) => (

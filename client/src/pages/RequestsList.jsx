@@ -25,8 +25,8 @@ export default function RequestsList() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
   const [list, setList] = useState([]);
-  const [status, setStatus] = useState('abiertas');
-  const [q, setQ] = useState('');
+  const [status, setStatus] = useState(params.get('abrir') ? '' : 'abiertas');
+  const [q, setQ] = useState(params.get('q') || '');
   const ex = useListExport({ rows: list });
   const { isAdmin } = useAuth();
   const selectedRows = list.filter((r) => ex.selected && ex.selected.has(r.id));
