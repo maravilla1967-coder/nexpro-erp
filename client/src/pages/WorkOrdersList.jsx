@@ -5,6 +5,7 @@ import Modal from '../components/Modal.jsx';
 import Pill from '../components/Pill.jsx';
 import WorkOrderPartsEditor, { partsTotal, partFromApi, partToApi } from '../components/WorkOrderPartsEditor.jsx';
 import AssigneeSelect, { assigneeValue, assigneePayload, assigneeName } from '../components/AssigneeSelect.jsx';
+import ServiceSelect, { QuickServiceModal } from '../components/QuickServiceModal.jsx';
 import { useAuth } from '../auth.jsx';
 import { useI18n, pickLang } from '../i18n.jsx';
 
@@ -16,6 +17,7 @@ export default function WorkOrdersList() {
   const [status, setStatus] = useState('');
   const [mechanics, setMechanics] = useState([]);
   const [services, setServices] = useState([]);
+  const [creatingService, setCreatingService] = useState(null); // { idx, name, … } mientras se crea un servicio nuevo desde la orden
   const [products, setProducts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [editing, setEditing] = useState(null);
@@ -53,6 +55,15 @@ export default function WorkOrdersList() {
     const copy = [...woServices];
     copy[idx] = { ...copy[idx], [field]: value };
     setWoServices(copy);
+  }
+  // Servicio creado desde la orden: se suma al catálogo cargado y queda puesto en la línea.
+  function applyCreatedService(idx, svc) {
+    setServices((list) => [...list.filter((x) => x.id !== svc.id), svc].sort((a, b) => String(a.name).localeCompare(String(b.name))));
+    setWoServices((rows) => rows.map((r, i) => (i !== idx ? r : {
+      ...r, service_id: svc.id, description: pickLang(svc.name, svc.name_en, lang),
+      pricingType: svc.pricing_type, hourlyRate: svc.hourly_rate, flatPrice: svc.flat_price,
+    })));
+    setCreatingService(null);
   }
   function pickService(idx, serviceId) {
     const svc = services.find((s) => String(s.id) === String(serviceId));
@@ -196,10 +207,8 @@ export default function WorkOrdersList() {
                   return (
                     <tr key={idx}>
                       <td>
-                        <select value={s.service_id || s.serviceId || ''} onChange={(e) => pickService(idx, e.target.value)}>
-                          <option value="">— manual —</option>
-                          {services.map((sv) => <option key={sv.id} value={sv.id}>{pickLang(sv.name, sv.name_en, lang)}</option>)}
-                        </select>
+                        <ServiceSelect services={services} value={s.service_id || s.serviceId || ''} onChange={(v) => pickService(idx, v)}
+                          onCreateNew={() => setCreatingService({ idx, name: s.description || '', pricingType: s.pricingType, hourlyRate: s.hourlyRate, flatPrice: s.flatPrice })} />
                       </td>
                       <td>
                         <input value={s.description} onChange={(e) => updateWoService(idx, 'description', e.target.value)} />
@@ -224,6 +233,10 @@ export default function WorkOrdersList() {
               </tbody>
             </table>
             <button type="button" className="btn btn-sm" style={{ marginTop: 8 }} onClick={addRow}>{t('+ Agregar servicio')}</button>
+            {creatingService && (
+              <QuickServiceModal initial={creatingService} onClose={() => setCreatingService(null)}
+                onCreated={(svc) => applyCreatedService(creatingService.idx, svc)} />
+            )}
             <div className="text-right" style={{ marginTop: 10, fontWeight: 700 }}>{t('Total')}: ${total.toLocaleString()}</div>
 
             <div className="field" style={{ marginTop: 16 }}><label>{t('Problema reportado / Síntomas')}</label><textarea rows={2} value={woNotes} onChange={(e) => setWoNotes(e.target.value)} /></div>

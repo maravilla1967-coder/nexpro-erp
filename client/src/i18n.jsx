@@ -4,6 +4,10 @@ import React, { createContext, useCallback, useContext, useState } from 'react';
 // El español es el idioma "fuente": el código usa literales en español como
 // clave de traducción, y t() devuelve el inglés cuando el idioma activo es 'en'.
 const DICT = {
+  '＋ Crear servicio nuevo…': '＋ Create new service…',
+  'El nombre del servicio es obligatorio': 'Service name is required',
+  'Opcional — para documentos en inglés': 'Optional — for English documents',
+  'Queda guardado en el Catálogo de servicios y se agrega a esta orden.': 'It is saved to the Service Catalog and added to this order.',
   // ===== Seguimiento automático de correo =====
   'en 3 meses': 'in 3 months',
   '🔥 Interesado — se le pidió la aprobación / PO': '🔥 Interested — asked for approval / PO',
