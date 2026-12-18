@@ -5,6 +5,7 @@ import { api, toFormData } from '../api.js';
 import Modal from '../components/Modal.jsx';
 import Pill from '../components/Pill.jsx';
 import WorkOrderPartsEditor, { partsTotal, partFromApi, partToApi } from '../components/WorkOrderPartsEditor.jsx';
+import VendorPoPanel from '../components/VendorPoPanel.jsx';
 import AssigneeSelect, { assigneeValue, assigneePayload, assigneeName } from '../components/AssigneeSelect.jsx';
 import ServiceSelect, { QuickServiceModal } from '../components/QuickServiceModal.jsx';
 import { useI18n, pickLang } from '../i18n.jsx';
@@ -667,6 +668,8 @@ export default function VehicleDetail() {
 
             <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--steel)' }}>{t('Partes y productos')}</label>
             <WorkOrderPartsEditor parts={woParts} setParts={setWoParts} products={products} defaultAction={String(woMechanicId).startsWith('s:') ? 'proveedor' : 'reemplazada'} supplierId={assigneePayload(woMechanicId).supplierId || ''} />
+
+            <VendorPoPanel wo={editingWo} assignedToSupplier={String(woMechanicId).startsWith('s:')} onChanged={(w) => setEditingWo({ ...editingWo, purchase_orders: w.purchase_orders, total: w.total })} />
 
             <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--steel)', marginTop: 16, display: 'block' }}>{t('Fotos')}</label>
             {editingWo ? (

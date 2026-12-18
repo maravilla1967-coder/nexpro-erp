@@ -35,7 +35,7 @@ export default function PurchaseOrdersList() {
     if (supplierF && String(po.supplier_id) !== supplierF) return false;
     if (!words.length) return true;
     const hay = norm([po.number, po.supplier_name, po.items_summary, po.search_products, po.search_serials, po.search_bills, po.search_receipts,
-      po.notes, po.short_note, po.status, po.warranty_number, po.warranty_claim_number, po.vehicle_vin, po.is_warranty ? 'garantia warranty' : '', po.order_date, po.created_at, po.total, Number(po.total || 0).toFixed(2)].join(' '));
+      po.notes, po.short_note, po.status, po.warranty_number, po.warranty_claim_number, po.vehicle_vin, po.work_order_number, po.is_warranty ? 'garantia warranty' : '', po.order_date, po.created_at, po.total, Number(po.total || 0).toFixed(2)].join(' '));
     return words.every((w) => hay.includes(w.replace(/[$,]/g, '')));
   });
   const ex = useListExport({ rows: filtered, getDate: poDate, getNumber: poNumber });
@@ -214,6 +214,7 @@ export default function PurchaseOrdersList() {
                   <tr key={po.id}>
                     <td><RowBox ex={ex} row={po} /></td>
                     <td className="mono clickable" onClick={() => openView(po.id)}>{po.number}
+                      {po.work_order_number ? <div className="muted" style={{ fontSize: 11 }} title={po.vehicle_vin ? `VIN ${po.vehicle_vin}` : ''}>🔧 {po.work_order_number}{po.vehicle_vin ? ` · …${po.vehicle_vin.slice(-6)}` : ''}</div> : null}
                       {po.is_warranty ? <div className="warranty-tag" title={po.vehicle_vin ? `VIN ${po.vehicle_vin}` : ''}>🛡️ {po.warranty_number || t('Garantía')}</div> : null}
                     </td>
                     <td>{po.supplier_name}</td>
@@ -385,6 +386,12 @@ export default function PurchaseOrdersList() {
           <p><strong>{t('Proveedor:')}</strong> {viewing.supplier_id && suppliers.find((s) => s.id === viewing.supplier_id)?.name}</p>
           <p><strong>{t('Estado:')}</strong> <Pill value={viewing.status} /></p>
           <p><strong>{t('Fecha de la orden:')}</strong> {viewing.order_date || '—'}</p>
+          {!viewing.is_warranty && (viewing.work_order || viewing.vehicle) ? (
+            <div className="vendor-po-box" style={{ fontSize: 14 }}>
+              {viewing.work_order ? <div>🔧 {t('Orden de trabajo:')} <Link to={`/ordenes-trabajo/${viewing.work_order.id}/documento`}><strong>{viewing.work_order.number}</strong></Link> <Pill value={viewing.work_order.status} /></div> : null}
+              {viewing.vehicle ? <div>VIN: <Link className="mono" to={`/vehiculos/${viewing.vehicle.id}`}>{viewing.vehicle.vin}</Link><span className="muted"> · {[viewing.vehicle.make, viewing.vehicle.model, viewing.vehicle.year].filter(Boolean).join(' ')}{viewing.vehicle.customer_name ? ` · ${viewing.vehicle.customer_name}` : ''}</span></div> : null}
+            </div>
+          ) : null}
           {viewing.is_warranty ? (
             <div className="warranty-box">
               <div style={{ fontWeight: 600 }}>🛡️ {t('Orden por garantía')} <span className="muted" style={{ fontWeight: 400, fontSize: 12 }}>· {t('la cubre el fabricante / vendedor; no genera cuenta por pagar')}</span></div>

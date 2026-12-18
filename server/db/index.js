@@ -86,6 +86,8 @@ tryAlter('ALTER TABLE purchase_orders ADD COLUMN payment_terms_days INTEGER'); /
 tryAlter('ALTER TABLE purchase_orders ADD COLUMN is_warranty INTEGER NOT NULL DEFAULT 0');
 tryAlter('ALTER TABLE purchase_orders ADD COLUMN warranty_id INTEGER REFERENCES warranties(id) ON DELETE SET NULL');
 tryAlter('ALTER TABLE purchase_orders ADD COLUMN vehicle_id INTEGER REFERENCES vehicles(id) ON DELETE SET NULL');
+// Orden de compra generada desde una orden de trabajo hecha por un proveedor (taller externo).
+tryAlter('ALTER TABLE purchase_orders ADD COLUMN work_order_id INTEGER REFERENCES work_orders(id) ON DELETE SET NULL');
 // Número de parte del proveedor en cada línea de la orden de compra (se toma del producto y se puede corregir en la orden).
 tryAlter('ALTER TABLE purchase_order_items ADD COLUMN vendor_part_number TEXT');
 // Finanzas: cada cobro / pago puede quedar en una cuenta bancaria (y conciliado).

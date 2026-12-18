@@ -1,6 +1,6 @@
 const express = require('express');
 const { all, get, run, nowIso } = require('../../db');
-const { nextDocNumber } = require('../utils/numbering');
+const { nextDocNumber, nextPoNumber } = require('../utils/numbering');
 const { requireModuleEdit } = require('../middleware/auth');
 const { makeUploader } = require('../middleware/upload');
 
@@ -41,7 +41,83 @@ function withDetails(wo) {
   const servicesTotal = services.reduce((sum, s) => sum + Number(s.total), 0);
   const partsTotal = parts.reduce((sum, p) => sum + Number(p.total), 0);
   wo.total = Math.round((servicesTotal + partsTotal) * 100) / 100;
+  // Orden(es) de compra al proveedor que hace el trabajo: costo del servicio para seguimiento.
+  wo.purchase_orders = all(
+    `SELECT po.id, po.number, po.status, po.supplier_id, s.name AS supplier_name,
+            ROUND((SELECT COALESCE(SUM(i.quantity * i.unit_cost),0) FROM purchase_order_items i WHERE i.purchase_order_id = po.id), 2) AS total,
+            ROUND((SELECT COALESCE(SUM(b.amount),0) FROM supplier_bills b WHERE b.purchase_order_id = po.id AND b.status != 'anulada'), 2) AS billed,
+            ROUND((SELECT COALESCE(SUM(p.amount),0) FROM supplier_bill_payments p JOIN supplier_bills b ON b.id = p.bill_id
+                   WHERE b.purchase_order_id = po.id AND b.status != 'anulada'), 2) AS paid,
+            (SELECT COUNT(*) FROM goods_receipts gr WHERE gr.purchase_order_id = po.id) AS receipts
+     FROM purchase_orders po LEFT JOIN suppliers s ON s.id = po.supplier_id
+     WHERE po.work_order_id = ? AND po.status != 'cancelado' ORDER BY po.id`, [wo.id]);
+  const po = wo.purchase_orders[wo.purchase_orders.length - 1];
+  if (po) {
+    // ¿La orden de compra todavía refleja la orden de trabajo? (proveedor y líneas)
+    const want = vendorPoLines(wo.id);
+    const have = all('SELECT description, quantity, unit_cost FROM purchase_order_items WHERE purchase_order_id = ? ORDER BY id', [po.id]);
+    // Se comparan líneas y cantidades, no precios: el costo real del proveedor se ajusta en la orden de compra.
+    const key = (l) => `${l.description}|${Number(l.quantity)}`;
+    po.in_sync = po.supplier_id === wo.supplier_id && want.length === have.length && want.every((l, i) => key(l) === key(have[i]));
+    po.editable = po.status === 'borrador' && !po.receipts && !(po.billed > 0);
+  }
   return wo;
+}
+
+// Líneas de la orden de compra al proveedor, tomadas de la orden de trabajo: los servicios
+// (horas × tarifa o precio fijo) y las partes que suministra e instala el proveedor. Cada
+// línea lleva la orden de trabajo, el VIN y el serial, para seguir el costo por equipo.
+function vendorPoLines(woId) {
+  const wo = get(`SELECT wo.number, v.vin FROM work_orders wo LEFT JOIN vehicles v ON v.id = wo.vehicle_id WHERE wo.id = ?`, [woId]);
+  if (!wo) return [];
+  const ref = [`OT ${wo.number}`, wo.vin ? `VIN ${wo.vin}` : null].filter(Boolean).join(' · ');
+  const lines = [];
+  for (const s of all('SELECT * FROM work_order_services WHERE work_order_id = ? ORDER BY id', [woId])) {
+    const hourly = s.pricing_type !== 'servicio_completo';
+    lines.push({ productId: null, description: `${s.description} — ${ref}`,
+      quantity: hourly ? Number(s.hours) || 0 : 1, unitCost: hourly ? Number(s.hourly_rate) || 0 : Number(s.flat_price) || 0 });
+  }
+  for (const p of all(`SELECT * FROM work_order_parts WHERE work_order_id = ? AND action = 'proveedor' ORDER BY id`, [woId])) {
+    lines.push({ productId: p.product_id || null, description: `${p.description}${p.serial ? ` — SN ${p.serial}` : ''} — ${ref}`,
+      quantity: Number(p.quantity) || 1, unitCost: Number(p.unit_cost) || 0 });
+  }
+  return lines.filter((l) => l.quantity > 0);
+}
+
+// Crea (o actualiza mientras siga en borrador, sin recepciones ni facturas) la orden de compra
+// al proveedor asignado a la orden de trabajo. Devuelve { po, created } o { error }.
+function syncVendorPo(woId, { createOnly = false } = {}) {
+  const wo = get(`SELECT wo.*, v.vin, v.make, v.model, v.year, c.name AS customer_name FROM work_orders wo
+                  LEFT JOIN vehicles v ON v.id = wo.vehicle_id LEFT JOIN customers c ON c.id = v.customer_id WHERE wo.id = ?`, [woId]);
+  if (!wo || !wo.supplier_id) return { error: 'La orden de trabajo no está asignada a un proveedor.' };
+  const lines = vendorPoLines(woId);
+  if (lines.length === 0) return { error: 'La orden de trabajo no tiene servicios ni partes del proveedor para la orden de compra.' };
+  const notes = [`Generada desde la orden de trabajo ${wo.number}.`,
+    `Equipo: VIN ${wo.vin || '—'}${[wo.make, wo.model, wo.year].filter(Boolean).length ? ` (${[wo.make, wo.model, wo.year].filter(Boolean).join(' ').trim()})` : ''}${wo.customer_name ? ` · Cliente ${wo.customer_name}` : ''}.`,
+    'Costos iniciales tomados de la orden de trabajo: ajústalos con la cotización del proveedor.'].join('\n');
+  const existing = get(`SELECT * FROM purchase_orders WHERE work_order_id = ? AND status != 'cancelado' ORDER BY id DESC LIMIT 1`, [woId]);
+  const insertLines = (poId) => {
+    for (const l of lines) run('INSERT INTO purchase_order_items (purchase_order_id, product_id, description, quantity, unit_cost) VALUES (?,?,?,?,?)',
+      [poId, l.productId, l.description, l.quantity, l.unitCost]);
+  };
+  if (!existing) {
+    const number = nextPoNumber();
+    const poId = run(`INSERT INTO purchase_orders (number, supplier_id, status, order_date, notes, vehicle_id, work_order_id) VALUES (?,?,?,?,?,?,?)`,
+      [number, wo.supplier_id, 'borrador', new Date().toISOString().slice(0, 10), notes, wo.vehicle_id, woId]).lastInsertRowid;
+    insertLines(poId);
+    return { po: get('SELECT * FROM purchase_orders WHERE id = ?', [poId]), created: true };
+  }
+  if (createOnly) return { po: existing, created: false };
+  const locked = existing.status !== 'borrador'
+    || get('SELECT 1 FROM goods_receipts WHERE purchase_order_id = ? UNION SELECT 1 FROM supplier_bills WHERE purchase_order_id = ? LIMIT 1', [existing.id, existing.id]);
+  if (locked) return { error: `La orden de compra ${existing.number} ya fue enviada, recibida o facturada; cámbiala desde Órdenes de compra.` };
+  run('UPDATE purchase_orders SET supplier_id = ?, vehicle_id = ? WHERE id = ?', [wo.supplier_id, wo.vehicle_id, existing.id]);
+  // Conserva el costo que ya se haya ajustado en la orden de compra para la misma línea.
+  const prev = new Map(all('SELECT description, unit_cost FROM purchase_order_items WHERE purchase_order_id = ?', [existing.id]).map((r) => [r.description, r.unit_cost]));
+  for (const l of lines) if (prev.has(l.description)) l.unitCost = prev.get(l.description);
+  run('DELETE FROM purchase_order_items WHERE purchase_order_id = ?', [existing.id]);
+  insertLines(existing.id);
+  return { po: get('SELECT * FROM purchase_orders WHERE id = ?', [existing.id]), created: false };
 }
 
 // Guarda las partes de la orden. Cada parte puede llevar número de serie:
@@ -160,6 +236,8 @@ router.post('/', (req, res) => {
   syncPartSerials(woId, [], req.user && req.user.id);
   // actualizar estado del vehiculo
   run(`UPDATE vehicles SET status = 'en_servicio' WHERE id = ? AND status = 'recibido'`, [b.vehicleId]);
+  // Trabajo de un proveedor: la orden de compra queda lista (en borrador) para pedírselo y seguir el costo.
+  if (b.supplierId) syncVendorPo(woId, { createOnly: true });
   res.status(201).json(withDetails(get('SELECT * FROM work_orders WHERE id = ?', [woId])));
 });
 
@@ -197,7 +275,16 @@ router.put('/:id', (req, res) => {
   if (b.status === 'completado') {
     run(`UPDATE vehicles SET status = 'completado' WHERE id = ?`, [existing.vehicle_id]);
   }
+  if (get('SELECT supplier_id FROM work_orders WHERE id = ?', [req.params.id]).supplier_id) syncVendorPo(Number(req.params.id), { createOnly: true });
   res.json(withDetails(get('SELECT * FROM work_orders WHERE id = ?', [req.params.id])));
+});
+
+// Generar la orden de compra al proveedor, o actualizarla con la orden de trabajo si sigue en borrador.
+router.post('/:id/purchase-order', (req, res) => {
+  const r = syncVendorPo(Number(req.params.id));
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.status(r.created ? 201 : 200).json({ purchaseOrder: r.po, workOrder: withDetails(get(`SELECT wo.*, sp.name AS supplier_name FROM work_orders wo
+    LEFT JOIN suppliers sp ON sp.id = wo.supplier_id WHERE wo.id = ?`, [req.params.id])) });
 });
 
 // Una orden de trabajo facturada no se borra ni se anula: primero se elimina o anula la factura.

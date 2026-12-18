@@ -4,6 +4,18 @@ import React, { createContext, useCallback, useContext, useState } from 'react';
 // El español es el idioma "fuente": el código usa literales en español como
 // clave de traducción, y t() devuelve el inglés cuando el idioma activo es 'en'.
 const DICT = {
+  "Al crear la orden se genera la orden de compra al proveedor (borrador) ligada al VIN y a los seriales.": "When the work order is created, a draft purchase order to the vendor is generated, linked to the VIN and serials.",
+  "Orden de compra al proveedor": "Vendor purchase order",
+  "Todavía no hay orden de compra para este trabajo.": "There is no purchase order for this job yet.",
+  "Generar orden de compra": "Generate purchase order",
+  "Guarda primero los cambios del proveedor y los servicios.": "Save vendor and service changes first.",
+  "Facturado": "Billed",
+  "Costo del proveedor": "Vendor cost",
+  "Total de la orden de trabajo": "Work order total",
+  "Margen": "Margin",
+  "La orden de trabajo cambió y la orden de compra no.": "The work order changed but the purchase order did not.",
+  "Actualizar orden de compra": "Update purchase order",
+  "La orden de trabajo cambió; la orden de compra ya fue enviada, recibida o facturada: ajústala en Órdenes de compra.": "The work order changed; the purchase order was already sent, received or billed: adjust it in Purchase Orders.",
   '＋ Crear servicio nuevo…': '＋ Create new service…',
   'El nombre del servicio es obligatorio': 'Service name is required',
   'Opcional — para documentos en inglés': 'Optional — for English documents',

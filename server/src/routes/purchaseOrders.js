@@ -104,6 +104,7 @@ function withItems(po) {
   po.summary.unbilled = po.is_warranty ? 0 : Math.max(0, Math.round((viaReceipts - po.summary.billed) * 100) / 100);
   // Garantía: reclamo enlazado y vehículo (VIN).
   po.warranty = po.warranty_id ? get(WARRANTY_SELECT, [po.warranty_id]) || null : null;
+  po.work_order = po.work_order_id ? get('SELECT id, number, status, vehicle_id FROM work_orders WHERE id = ?', [po.work_order_id]) || null : null;
   po.vehicle = po.vehicle_id ? get(`SELECT v.id, v.vin, v.make, v.model, v.year, c.name AS customer_name FROM vehicles v
                                     LEFT JOIN customers c ON c.id = v.customer_id WHERE v.id = ?`, [po.vehicle_id]) || null : null;
   return po;
@@ -121,8 +122,9 @@ router.get('/', (req, res) => {
             (SELECT GROUP_CONCAT(COALESCE(b.bill_number,''), ' ') FROM supplier_bills b WHERE b.purchase_order_id = po.id) AS search_bills,
             (SELECT GROUP_CONCAT(gr.number, ' ') FROM goods_receipts gr WHERE gr.purchase_order_id = po.id) AS search_receipts,
             w.number AS warranty_number, w.status AS warranty_status, w.manufacturer_claim_number AS warranty_claim_number,
-            COALESCE(v.vin, w.vin) AS vehicle_vin
+            COALESCE(v.vin, w.vin) AS vehicle_vin, wo.number AS work_order_number
      FROM purchase_orders po
+     LEFT JOIN work_orders wo ON wo.id = po.work_order_id
      LEFT JOIN suppliers s ON s.id = po.supplier_id
      LEFT JOIN warranties w ON w.id = po.warranty_id
      LEFT JOIN vehicles v ON v.id = po.vehicle_id ORDER BY po.created_at DESC`

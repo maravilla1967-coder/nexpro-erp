@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import Modal from '../components/Modal.jsx';
 import Pill from '../components/Pill.jsx';
 import WorkOrderPartsEditor, { partsTotal, partFromApi, partToApi } from '../components/WorkOrderPartsEditor.jsx';
+import VendorPoPanel from '../components/VendorPoPanel.jsx';
 import AssigneeSelect, { assigneeValue, assigneePayload, assigneeName } from '../components/AssigneeSelect.jsx';
 import ServiceSelect, { QuickServiceModal } from '../components/QuickServiceModal.jsx';
 import { useAuth } from '../auth.jsx';
@@ -245,6 +246,8 @@ export default function WorkOrdersList() {
 
             <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--steel)' }}>{t('Partes y productos')}</label>
             <WorkOrderPartsEditor parts={woParts} setParts={setWoParts} products={products} defaultAction={String(woMechanicId).startsWith('s:') ? 'proveedor' : 'reemplazada'} supplierId={assigneePayload(woMechanicId).supplierId || ''} />
+
+            <VendorPoPanel wo={editing} assignedToSupplier={String(woMechanicId).startsWith('s:')} onChanged={(w) => { setEditing({ ...editing, purchase_orders: w.purchase_orders, total: w.total }); load(); }} />
 
             <div className="modal-footer">
               <button type="button" className="btn" onClick={() => setEditing(null)}>{t('Cancelar')}</button>
