@@ -175,6 +175,14 @@ router.post('/:id/link-request', (req, res) => {
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 
+// "No es de este equipo": la llamada sugerida deja de aparecer en esta recepción.
+router.post('/:id/dismiss-request', (req, res) => {
+  const requestId = Number((req.body || {}).requestId);
+  if (!requestId) return res.status(400).json({ error: 'Falta la solicitud' });
+  run('INSERT OR IGNORE INTO crm_request_dismissals (request_id, vehicle_id) VALUES (?,?)', [requestId, req.params.id]);
+  res.json(withDetails(getVehicleFull(req.params.id)));
+});
+
 // Quitar el enlace (si se enlazó la llamada equivocada). No devuelve la solicitud al cliente anterior.
 router.post('/:id/unlink-request', (req, res) => {
   const requestId = Number((req.body || {}).requestId);

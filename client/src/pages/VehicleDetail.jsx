@@ -78,6 +78,9 @@ export default function VehicleDetail() {
     try { const x = await api.post(`/vehicles/${id}/link-request`, { requestId: m.request.id }); setVehicle(x.vehicle); setLinkNotice({ autoLinked: [x.link], manual: true }); }
     catch (err) { if (!err.pendingApproval) setError(err.message); }
   }
+  async function dismissRequest(m) {
+    try { setVehicle(await api.post(`/vehicles/${id}/dismiss-request`, { requestId: m.request.id })); } catch (err) { if (!err.pendingApproval) setError(err.message); }
+  }
   async function unlinkRequest(rq) {
     if (!window.confirm(`${t('¿Quitar el enlace con')} ${rq.number}?`)) return;
     try { setVehicle(await api.post(`/vehicles/${id}/unlink-request`, { requestId: rq.id })); } catch (err) { if (!err.pendingApproval) setError(err.message); }
@@ -418,7 +421,8 @@ export default function VehicleDetail() {
                       <td className="mono"><Link to={`/crm/solicitudes?abrir=${m.request.id}`}>{m.request.number}</Link></td>
                       <td><strong>{m.request.customer_name}</strong> — {m.request.subject}<div className="muted" style={{ fontSize: 12 }}>{String(m.request.notes || '').slice(0, 90)}</div></td>
                       <td className="muted" style={{ fontSize: 12 }}>{String(m.request.created_at).slice(0, 10)}{m.request.reply_to ? ` · ${m.request.reply_to}` : ''}<div>{m.reasons.map((x) => t(REASON[x] || x)).join(' + ')}</div></td>
-                      <td><button type="button" className="btn btn-sm btn-primary" onClick={() => linkRequest(m)}>🔗 {t('Enlazar')}</button></td>
+                      <td style={{ whiteSpace: 'nowrap' }}><button type="button" className="btn btn-sm btn-primary" onClick={() => linkRequest(m)}>🔗 {t('Enlazar')}</button>{' '}
+                        <button type="button" className="btn btn-sm" onClick={() => dismissRequest(m)}>{t('No es de este equipo')}</button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -669,7 +673,7 @@ export default function VehicleDetail() {
             <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--steel)' }}>{t('Partes y productos')}</label>
             <WorkOrderPartsEditor parts={woParts} setParts={setWoParts} products={products} defaultAction={String(woMechanicId).startsWith('s:') ? 'proveedor' : 'reemplazada'} supplierId={assigneePayload(woMechanicId).supplierId || ''} />
 
-            <VendorPoPanel wo={editingWo} assignedToSupplier={String(woMechanicId).startsWith('s:')} onChanged={(w) => setEditingWo({ ...editingWo, purchase_orders: w.purchase_orders, total: w.total })} />
+            <VendorPoPanel wo={editingWo} assignedToSupplier={String(woMechanicId).startsWith('s:')} onChanged={(w, o = {}) => { if (o.reload) { openEditWo(w); load(); } else setEditingWo({ ...editingWo, purchase_orders: w.purchase_orders, total: w.total }); }} />
 
             <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--steel)', marginTop: 16, display: 'block' }}>{t('Fotos')}</label>
             {editingWo ? (

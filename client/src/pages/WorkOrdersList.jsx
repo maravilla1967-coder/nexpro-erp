@@ -247,7 +247,7 @@ export default function WorkOrdersList() {
             <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--steel)' }}>{t('Partes y productos')}</label>
             <WorkOrderPartsEditor parts={woParts} setParts={setWoParts} products={products} defaultAction={String(woMechanicId).startsWith('s:') ? 'proveedor' : 'reemplazada'} supplierId={assigneePayload(woMechanicId).supplierId || ''} />
 
-            <VendorPoPanel wo={editing} assignedToSupplier={String(woMechanicId).startsWith('s:')} onChanged={(w) => { setEditing({ ...editing, purchase_orders: w.purchase_orders, total: w.total }); load(); }} />
+            <VendorPoPanel wo={editing} assignedToSupplier={String(woMechanicId).startsWith('s:')} onChanged={(w, o = {}) => { if (o.reload) openEdit(w); else setEditing({ ...editing, purchase_orders: w.purchase_orders, total: w.total }); load(); }} />
 
             <div className="modal-footer">
               <button type="button" className="btn" onClick={() => setEditing(null)}>{t('Cancelar')}</button>

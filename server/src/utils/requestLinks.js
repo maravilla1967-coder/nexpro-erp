@@ -65,7 +65,9 @@ function findRequestMatches(vehicleId) {
                     WHERE r.vehicle_id IS NULL AND r.status IN ${OPEN} AND r.created_at >= datetime('now', '-365 days')
                     ORDER BY r.created_at DESC`);
   const out = [];
+  const dismissed = new Set(all('SELECT request_id FROM crm_request_dismissals WHERE vehicle_id = ?', [vehicleId]).map((d) => d.request_id));
   for (const r of reqs) {
+    if (dismissed.has(r.id)) continue;
     const text = requestText(r);
     const ftext = fold(text);
     const atext = alnum(text);

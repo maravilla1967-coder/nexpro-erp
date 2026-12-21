@@ -88,6 +88,16 @@ tryAlter('ALTER TABLE purchase_orders ADD COLUMN warranty_id INTEGER REFERENCES 
 tryAlter('ALTER TABLE purchase_orders ADD COLUMN vehicle_id INTEGER REFERENCES vehicles(id) ON DELETE SET NULL');
 // Orden de compra generada desde una orden de trabajo hecha por un proveedor (taller externo).
 tryAlter('ALTER TABLE purchase_orders ADD COLUMN work_order_id INTEGER REFERENCES work_orders(id) ON DELETE SET NULL');
+// 1 = la generó el ERP desde la orden de trabajo (se puede re-sincronizar); 0 = se vinculó a mano.
+tryAlter('ALTER TABLE purchase_orders ADD COLUMN wo_auto INTEGER NOT NULL DEFAULT 0');
+// Línea de servicio / mano de obra en una orden de compra (no entra al inventario).
+tryAlter('ALTER TABLE purchase_order_items ADD COLUMN service_id INTEGER REFERENCES services(id) ON DELETE SET NULL');
+// Llamadas del CRM que el usuario marcó como "no es de este equipo": no se vuelven a sugerir.
+db.exec(`CREATE TABLE IF NOT EXISTS crm_request_dismissals (
+  request_id INTEGER NOT NULL REFERENCES crm_requests(id) ON DELETE CASCADE,
+  vehicle_id INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (request_id, vehicle_id))`);
 // Número de parte del proveedor en cada línea de la orden de compra (se toma del producto y se puede corregir en la orden).
 tryAlter('ALTER TABLE purchase_order_items ADD COLUMN vendor_part_number TEXT');
 // Finanzas: cada cobro / pago puede quedar en una cuenta bancaria (y conciliado).

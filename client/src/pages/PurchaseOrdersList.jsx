@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import Modal from '../components/Modal.jsx';
 import Pill from '../components/Pill.jsx';
 import LineItemsEditor from '../components/LineItemsEditor.jsx';
+import PoServiceLineForm from '../components/PoServiceLineForm.jsx';
 import ReceiveModal from '../components/ReceiveModal.jsx';
 import { useI18n } from '../i18n.jsx';
 import ListExportBar, { useListExport, SelectAllBox, RowBox } from '../components/ListExport.jsx';
@@ -64,6 +65,7 @@ export default function PurchaseOrdersList() {
   const [poVehicleId, setPoVehicleId] = useState('');
   const [claims, setClaims] = useState([]);
   const [vehicles, setVehicles] = useState([]);
+  const [services, setServices] = useState([]);
   const [params, setParams] = useSearchParams();
   const [error, setError] = useState('');
   const [uploadingDocs, setUploadingDocs] = useState(false);
@@ -75,6 +77,7 @@ export default function PurchaseOrdersList() {
     api.get('/products').then(setProducts);
     api.get('/warranties?kind=reclamo').then(setClaims).catch(() => {});
     api.get('/vehicles').then(setVehicles).catch(() => {});
+    api.get('/services').then(setServices).catch(() => {});
   }, []);
   // Abrir una orden desde otro módulo (p. ej. desde el reclamo de garantía): /compras?ver=ID
   useEffect(() => {
@@ -100,7 +103,7 @@ export default function PurchaseOrdersList() {
     setPoVehicleId(full.vehicle_id ? String(full.vehicle_id) : '');
     setItems(
       full.items.length > 0
-        ? full.items.map((it) => ({ productId: it.product_id || '', vendorPartNumber: it.vendor_part_number || '', description: it.description, quantity: it.quantity, unitPrice: it.unit_cost }))
+        ? full.items.map((it) => ({ productId: it.product_id || '', serviceId: it.service_id || '', vendorPartNumber: it.vendor_part_number || '', description: it.description, quantity: it.quantity, unitPrice: it.unit_cost }))
         : [{ productId: '', description: '', quantity: 1, unitPrice: 0 }]
     );
     setError(''); setModalOpen(true);
@@ -134,7 +137,7 @@ export default function PurchaseOrdersList() {
     const payload = {
       supplierId, orderDate, notes, paymentTermsDays: poTerms,
       ...(poTerms === 'garantia' ? { warrantyId, vehicleId: poVehicleId } : {}),
-      items: linesLocked ? undefined : items.filter((i) => i.description).map((i) => ({ productId: i.productId || null, vendorPartNumber: i.vendorPartNumber || null, description: i.description, quantity: parseFloat(i.quantity) || 0, unitCost: parseFloat(i.unitPrice) || 0 })),
+      items: linesLocked ? undefined : items.filter((i) => i.description).map((i) => ({ productId: i.productId || null, serviceId: i.serviceId || null, vendorPartNumber: i.vendorPartNumber || null, description: i.description, quantity: parseFloat(i.quantity) || 0, unitCost: parseFloat(i.unitPrice) || 0 })),
     };
     try {
       if (editingPo) {
@@ -311,7 +314,7 @@ export default function PurchaseOrdersList() {
                   <thead><tr><th>{t('Descripción')}</th><th className="text-right">{t('Pedido')}</th><th className="text-right">{t('Recibido')}</th><th className="text-right">{t('Costo unit.')}</th><th className="text-right">{t('Subtotal')}</th></tr></thead>
                   <tbody>{editingPo.items.map((it) => (
                     <tr key={it.id}>
-                      <td>{it.vendor_part_number ? <div className="mono" style={{ fontSize: 12 }}>{it.vendor_part_number}</div> : null}{it.description}</td>
+                      <td>{it.vendor_part_number ? <div className="mono" style={{ fontSize: 12 }}>{it.vendor_part_number}</div> : null}{it.service_id ? <span className="pill" style={{ fontSize: 10, marginRight: 6 }}>{t('Servicio')}</span> : null}{it.description}</td>
                       <td className="text-right">{it.quantity}</td>
                       <td className="text-right">{it.received_qty || 0}</td>
                       <td className="text-right" style={{ whiteSpace: 'nowrap' }}>{fmt$(it.unit_cost)}</td>
@@ -326,10 +329,11 @@ export default function PurchaseOrdersList() {
                   </tfoot>
                 </table>
                 <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>🔒 {t('Las líneas no se pueden cambiar porque ya hay mercancía recibida (ya entró al inventario). Sí puedes cambiar la fecha, los comentarios y los adjuntos.')}</div>
+                <PoServiceLineForm poId={editingPo.id} services={services} onAdded={(po) => { setEditingPo(po); load(); }} />
               </>
             ) : (
               <>
-                <LineItemsEditor items={items} setItems={setItems} products={products} priceLabel="Costo unit." priceSourceField="purchase_cost" showPartNumber />
+                <LineItemsEditor items={items} setItems={setItems} products={products} services={services} priceLabel="Costo unit." priceSourceField="purchase_cost" showPartNumber />
                 {editingPo && <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>{t('Puedes ajustar cantidades y líneas mientras la orden no esté marcada como recibida.')}</div>}
               </>
             )}
@@ -423,7 +427,7 @@ export default function PurchaseOrdersList() {
                 const pend = Math.max(0, it.quantity - (it.received_qty || 0) - (it.short_qty || 0));
                 return (
                   <tr key={it.id}>
-                    <td>{it.vendor_part_number ? <div className="mono" style={{ fontSize: 12 }}>{it.vendor_part_number}</div> : null}{it.description}</td><td className="text-right">{it.quantity}</td>
+                    <td>{it.vendor_part_number ? <div className="mono" style={{ fontSize: 12 }}>{it.vendor_part_number}</div> : null}{it.service_id ? <span className="pill" style={{ fontSize: 10, marginRight: 6 }}>{t('Servicio')}</span> : null}{it.description}</td><td className="text-right">{it.quantity}</td>
                     <td className="text-right">{it.received_qty || 0}</td>
                     <td className={`text-right ${pend > 0 ? '' : 'muted'}`}>{pend > 0 ? <strong>{pend}</strong> : '—'}</td>
                     <td className="text-right" style={{ color: it.short_qty > 0 ? 'var(--red)' : undefined }}>{it.short_qty > 0 ? it.short_qty : '—'}</td>

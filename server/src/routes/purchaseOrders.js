@@ -35,8 +35,9 @@ const router = express.Router();
 // Inserta una línea de la orden con el número de parte del proveedor. Si no viene en la línea
 // se toma el "Item # fabricante" del producto; si viene y el producto no tenía ninguno, se le
 // guarda al producto para que la próxima orden lo traiga sola (nunca se sobrescribe uno existente).
-function insertItem(poId, item) {
-  const productId = item.productId || null;
+function insertItem(poId, item, receivedQty = 0) {
+  const serviceId = item.serviceId || null;
+  const productId = serviceId ? null : (item.productId || null);
   const typed = item.vendorPartNumber != null ? String(item.vendorPartNumber).trim() : '';
   const product = productId ? get('SELECT id, vendor_item_number FROM products WHERE id = ?', [productId]) : null;
   const part = typed || (product && product.vendor_item_number) || null;
@@ -44,8 +45,8 @@ function insertItem(poId, item) {
     run('UPDATE products SET vendor_item_number = ? WHERE id = ?', [typed, product.id]);
   }
   run(
-    `INSERT INTO purchase_order_items (purchase_order_id, product_id, description, quantity, unit_cost, vendor_part_number) VALUES (?,?,?,?,?,?)`,
-    [poId, productId, item.description, item.quantity, item.unitCost, part]
+    `INSERT INTO purchase_order_items (purchase_order_id, product_id, description, quantity, unit_cost, vendor_part_number, service_id, received_qty) VALUES (?,?,?,?,?,?,?,?)`,
+    [poId, productId, item.description, item.quantity, item.unitCost, part, serviceId, receivedQty]
   );
 }
 const termsVal = (v) => { if (v === undefined) return undefined; if (v === null || String(v).trim() === '') return null; const n = parseInt(v, 10); return Number.isNaN(n) || n < 0 ? null : n; };
@@ -167,6 +168,23 @@ router.post('/', (req, res) => {
   for (const item of b.items) insertItem(poId, item);
   try { applyWarranty(poId, b); } catch (err) { return res.status(err.status || 500).json({ error: err.message }); }
   res.status(201).json(withItems(get('SELECT * FROM purchase_orders WHERE id = ?', [poId])));
+});
+
+// Servicio / mano de obra que viene en la factura del proveedor (ej. el montaje de un Versalift o
+// la mano de obra de un taller). Se puede agregar aunque la orden ya esté recibida: no entra al
+// inventario, así que en una orden recibida la línea queda como recibida de una vez.
+router.post('/:id/service-lines', (req, res) => {
+  const po = get('SELECT * FROM purchase_orders WHERE id = ?', [req.params.id]);
+  if (!po) return res.status(404).json({ error: 'Orden de compra no encontrada' });
+  if (po.status === 'cancelado') return res.status(400).json({ error: 'La orden de compra está anulada.' });
+  const lines = ((req.body || {}).lines || []).filter((l) => String(l.description || '').trim() && Number(l.quantity) > 0);
+  if (!lines.length) return res.status(400).json({ error: 'Escribe la descripción, la cantidad y el costo del servicio.' });
+  const received = ['recibida', 'parcial', 'cerrada'].includes(po.status);
+  for (const l of lines) {
+    insertItem(po.id, { serviceId: l.serviceId || null, description: String(l.description).trim(), quantity: Number(l.quantity), unitCost: Number(l.unitCost) || 0 },
+      received ? Number(l.quantity) : 0);
+  }
+  res.status(201).json(withItems(get('SELECT * FROM purchase_orders WHERE id = ?', [po.id])));
 });
 
 router.put('/:id', (req, res) => {
