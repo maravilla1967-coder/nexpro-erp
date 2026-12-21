@@ -38,7 +38,10 @@ export default function VendorPoPanel({ wo, assignedToSupplier, onChanged }) {
     if (!pick) return;
     setBusy(true); setErr('');
     try {
-      const r = await api.post(`/work-orders/${wo.id}/link-purchase-order`, { purchaseOrderId: Number(pick), importItems });
+      const chosen = (options || []).find((o) => String(o.id) === String(pick));
+      const move = !!(chosen && chosen.work_order_id);
+      if (move && !window.confirm(`${t('La OC')} ${chosen.number} ${t('está vinculada a la orden de trabajo')} ${chosen.other_wo_number}. ${t('¿Moverla a esta orden de trabajo?')}`)) { setBusy(false); return; }
+      const r = await api.post(`/work-orders/${wo.id}/link-purchase-order`, { purchaseOrderId: Number(pick), importItems, move });
       setLinking(false); setPick(''); setOptions(null);
       setMsg(importItems ? `${t('Orden de compra vinculada.')} ${r.imported} ${t('línea(s) agregadas a la orden de trabajo, a costo: ajusta el precio de venta.')}` : t('Orden de compra vinculada.'));
       onChanged && onChanged(r.workOrder, { reload: importItems && r.imported > 0 });
@@ -63,8 +66,8 @@ export default function VendorPoPanel({ wo, assignedToSupplier, onChanged }) {
     <div style={{ marginTop: 8, display: 'grid', gap: 6 }}>
       {options === null ? <span className="muted">{t('Cargando…')}</span> : (
         <SearchPicker value={pick} onChange={setPick} placeholder={t('Busca por número de OC, proveedor, VIN o artículo…')}
-          options={options.map((o) => ({ value: o.id, label: `OC ${o.number} · ${o.supplier_name || ''} · ${money(o.total)} · ${t(o.status)}`,
-            group: o.rank === 2 ? t('Del mismo vehículo') : o.rank === 1 ? t('Del mismo proveedor') : t('Otras'),
+          options={options.map((o) => ({ value: o.id, label: `OC ${o.number} · ${o.supplier_name || ''} · ${money(o.total)} · ${t(o.status)}${o.work_order_id ? ` · → ${o.other_wo_number}` : ''}${o.is_warranty ? ` · ${t('garantía')}` : ''}`,
+            group: o.work_order_id ? `${t('Vinculada a otra OT')} (${o.other_wo_number})` : o.rank === 2 ? t('Del mismo vehículo') : o.rank === 1 ? t('Del mismo proveedor') : t('Otras'),
             hint: `${o.vehicle_vin || ''} ${o.items_text || ''}` }))} />
       )}
       <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}>

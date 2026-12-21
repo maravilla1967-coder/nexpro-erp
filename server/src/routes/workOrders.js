@@ -306,10 +306,12 @@ router.get('/:id/linkable-purchase-orders', (req, res) => {
   const list = all(`SELECT po.id, po.number, po.status, po.order_date, po.created_at, po.supplier_id, s.name AS supplier_name, v.vin AS vehicle_vin,
         ROUND((SELECT COALESCE(SUM(i.quantity * i.unit_cost),0) FROM purchase_order_items i WHERE i.purchase_order_id = po.id), 2) AS total,
         (SELECT GROUP_CONCAT(i.description, ' · ') FROM purchase_order_items i WHERE i.purchase_order_id = po.id) AS items_text,
-        (CASE WHEN po.vehicle_id = ? THEN 2 WHEN po.supplier_id = ? THEN 1 ELSE 0 END) AS rank
+        (CASE WHEN po.vehicle_id = ? THEN 2 WHEN po.supplier_id = ? THEN 1 ELSE 0 END) AS rank,
+        po.work_order_id, ow.number AS other_wo_number, COALESCE(po.is_warranty, 0) AS is_warranty
      FROM purchase_orders po LEFT JOIN suppliers s ON s.id = po.supplier_id LEFT JOIN vehicles v ON v.id = po.vehicle_id
-     WHERE po.work_order_id IS NULL AND po.status != 'cancelado' AND COALESCE(po.is_warranty, 0) = 0
-     ORDER BY rank DESC, po.id DESC LIMIT 400`, [wo.vehicle_id, wo.supplier_id || -1]);
+     LEFT JOIN work_orders ow ON ow.id = po.work_order_id
+     WHERE (po.work_order_id IS NULL OR po.work_order_id != ?) AND po.status != 'cancelado'
+     ORDER BY (po.work_order_id IS NULL) DESC, rank DESC, po.id DESC LIMIT 600`, [wo.vehicle_id, wo.supplier_id || -1, wo.id]);
   res.json(list);
 });
 
@@ -325,11 +327,15 @@ router.post('/:id/link-purchase-order', (req, res) => {
   const po = get('SELECT * FROM purchase_orders WHERE id = ?', [Number((req.body || {}).purchaseOrderId)]);
   if (!po) return res.status(404).json({ error: 'Orden de compra no encontrada' });
   if (po.status === 'cancelado') return res.status(400).json({ error: 'Esa orden de compra está anulada.' });
-  if (po.work_order_id && po.work_order_id !== woId) {
+  if (po.work_order_id && po.work_order_id !== woId && !req.body.move) {
     const other = get('SELECT number FROM work_orders WHERE id = ?', [po.work_order_id]);
-    return res.status(400).json({ error: `La orden de compra ${po.number} ya está vinculada a la orden de trabajo ${other ? other.number : po.work_order_id}.` });
+    return res.status(409).json({ error: `La orden de compra ${po.number} ya está vinculada a la orden de trabajo ${other ? other.number : po.work_order_id}.`, otherWo: other ? other.number : null });
   }
-  run('UPDATE purchase_orders SET work_order_id = ?, vehicle_id = COALESCE(vehicle_id, ?) WHERE id = ?', [woId, wo.vehicle_id, po.id]);
+  if (po.work_order_id && po.work_order_id !== woId) {
+    // Se mueve a esta orden de trabajo: deja de ser la generada automáticamente para la otra.
+    run('UPDATE purchase_orders SET wo_auto = 0 WHERE id = ?', [po.id]);
+  }
+  run('UPDATE purchase_orders SET work_order_id = ?, vehicle_id = ? WHERE id = ?', [woId, wo.vehicle_id, po.id]);
   if (!wo.supplier_id && !wo.mechanic_id) run('UPDATE work_orders SET supplier_id = ? WHERE id = ?', [po.supplier_id, woId]);
   let imported = 0;
   if (req.body.importItems) {

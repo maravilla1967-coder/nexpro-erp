@@ -4,6 +4,11 @@ import React, { createContext, useCallback, useContext, useState } from 'react';
 // El español es el idioma "fuente": el código usa literales en español como
 // clave de traducción, y t() devuelve el inglés cuando el idioma activo es 'en'.
 const DICT = {
+  "La OC": "PO",
+  "está vinculada a la orden de trabajo": "is linked to work order",
+  "¿Moverla a esta orden de trabajo?": "Move it to this work order?",
+  "Vinculada a otra OT": "Linked to another WO",
+  "garantía": "warranty",
   "Facturar": "Bill",
   "Viene en la factura": "Included in invoice",
   "Factura aparte": "Separate invoice",

@@ -154,6 +154,21 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: err.message || 'Error interno del servidor' });
 });
 
+// Diagnóstico temporal (OC 277 / OT de vehículo 18) para revisar el enlace con la orden de trabajo.
+try {
+  const { all: dAll, get: dGet } = require('../db');
+  const po = dGet(`SELECT id, number, status, supplier_id, vehicle_id, work_order_id, is_warranty, warranty_id, wo_auto, payment_terms_days FROM purchase_orders WHERE number = '277'`);
+  if (po) {
+    console.log('DIAG PO', JSON.stringify(po));
+    console.log('DIAG PO items', JSON.stringify(dAll('SELECT id, product_id, service_id, is_service, description, quantity, unit_cost, received_qty, short_qty FROM purchase_order_items WHERE purchase_order_id = ?', [po.id])));
+    console.log('DIAG PO receipts', JSON.stringify(dAll('SELECT id, number, notes, bill_id FROM goods_receipts WHERE purchase_order_id = ?', [po.id])));
+    console.log('DIAG PO bills', JSON.stringify(dAll('SELECT id, bill_number, amount, status, goods_receipt_id FROM supplier_bills WHERE purchase_order_id = ?', [po.id])));
+    if (po.work_order_id) console.log('DIAG linked WO', JSON.stringify(dGet('SELECT id, number, vehicle_id, supplier_id, status FROM work_orders WHERE id = ?', [po.work_order_id])));
+  }
+  console.log('DIAG WOs veh18', JSON.stringify(dAll(`SELECT wo.id, wo.number, wo.vehicle_id, wo.supplier_id, wo.status, (SELECT GROUP_CONCAT(number) FROM purchase_orders WHERE work_order_id = wo.id) AS pos
+    FROM work_orders wo WHERE wo.vehicle_id = 18 OR wo.number = 'NX-WO-20261210-01'`)));
+} catch (e) { console.log('DIAG error', e.message); }
+
 app.listen(PORT, () => {
   console.log(`Nexpro ERP API escuchando en puerto ${PORT}`);
   // Seguimiento automático de correos sin respuesta (cada 10 minutos)
