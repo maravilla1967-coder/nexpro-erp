@@ -154,30 +154,34 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: err.message || 'Error interno del servidor' });
 });
 
-// Corrección única (21-dic-2026, autorizada por Jorge): OC 277 — una sola factura 11211147 por
-// $442.07 (partes + mano de obra), totalmente pagada. Se aplica solo si los datos siguen como estaban.
+// Corrección única (21-dic-2026, autorizada por Jorge): OC 277 — el pago total ($442.07) ya está en la
+// factura nueva; se elimina el pago de $217.07 que quedó en la factura anulada (duplicaba la salida del
+// banco), la factura nueva queda con el número correcto 11211147 y se le relacionan las dos recepciones.
 try {
   const { get: fGet, run: fRun, all: fAll } = require('../db');
   const po = fGet(`SELECT id FROM purchase_orders WHERE number = '277'`);
-  const oldBill = po && fGet(`SELECT * FROM supplier_bills WHERE id = 20 AND purchase_order_id = ? AND bill_number = '11211147' AND status = 'anulada'`, [po.id]);
-  const newBill = po && fGet(`SELECT * FROM supplier_bills WHERE id = 21 AND purchase_order_id = ? AND bill_number = '1121147' AND ABS(amount - 442.07) < 0.005`, [po.id]);
-  const pay = fGet(`SELECT * FROM supplier_bill_payments WHERE id = 6 AND bill_id = 20 AND ABS(amount - 217.07) < 0.005`);
-  const others = newBill ? fGet('SELECT COUNT(*) AS n FROM supplier_bill_payments WHERE bill_id = 21').n : -1;
-  if (po && oldBill && newBill && pay && others === 0) {
+  const ok = po
+    && fGet(`SELECT 1 FROM supplier_bills WHERE id = 20 AND purchase_order_id = ? AND bill_number = '11211147' AND status = 'anulada'`, [po.id])
+    && fGet(`SELECT 1 FROM supplier_bills WHERE id = 21 AND purchase_order_id = ? AND bill_number = '1121147' AND ABS(amount - 442.07) < 0.005`, [po.id])
+    && fGet(`SELECT 1 FROM supplier_bill_payments WHERE id = 6 AND bill_id = 20 AND ABS(amount - 217.07) < 0.005`)
+    && fGet(`SELECT 1 FROM supplier_bill_payments WHERE bill_id = 21 AND ABS(amount - 442.07) < 0.005`)
+    && fGet('SELECT COUNT(*) AS n FROM supplier_bill_payments WHERE bill_id = 20').n === 1;
+  if (ok) {
     fRun('BEGIN');
-    fRun(`UPDATE supplier_bill_payments SET bill_id = 21, amount = 442.07, notes = 'Pago total OC 277 (partes + mano de obra)' WHERE id = 6`);
-    fRun(`UPDATE supplier_bills SET bill_number = '11211147', goods_receipt_id = 13, status = 'pagada',
+    fRun('DELETE FROM supplier_bill_payments WHERE id = 6 AND bill_id = 20');
+    fRun(`UPDATE supplier_bills SET bill_number = '11211147-ANULADA',
+          notes = TRIM(COALESCE(notes, '') || char(10) || 'Reemplazada por la factura única 11211147 (id 21); su pago de $217.07 se eliminó porque el pago total está en esa factura.') WHERE id = 20`);
+    fRun(`UPDATE supplier_bills SET bill_number = '11211147', goods_receipt_id = 13,
           notes = TRIM(COALESCE(notes, '') || char(10) || 'Factura única OC 277: partes $217.07 + mano de obra $225.00') WHERE id = 21`);
-    fRun(`UPDATE supplier_bills SET bill_number = '11211147-ANULADA', notes = TRIM(COALESCE(notes, '') || char(10) || 'Reemplazada por la factura única (id 21); su pago pasó a esa factura.') WHERE id = 20`);
     fRun(`UPDATE goods_receipts SET bill_id = 21 WHERE id = 14 AND purchase_order_id = ?`, [po.id]);
     fRun('COMMIT');
-    console.log('FIX OC277 aplicado');
+    console.log('FIX2 OC277 aplicado');
   }
-  if (po) console.log('FIX OC277 estado', JSON.stringify({
+  if (po) console.log('FIX2 OC277 estado', JSON.stringify({
     bills: fAll('SELECT id, bill_number, amount, status, goods_receipt_id FROM supplier_bills WHERE purchase_order_id = ?', [po.id]),
     payments: fAll('SELECT p.id, p.bill_id, p.amount, p.bank_account_id FROM supplier_bill_payments p JOIN supplier_bills b ON b.id = p.bill_id WHERE b.purchase_order_id = ?', [po.id]),
     receipts: fAll('SELECT id, number, bill_id FROM goods_receipts WHERE purchase_order_id = ?', [po.id]) }));
-} catch (e) { try { require('../db').run('ROLLBACK'); } catch (_) {} console.log('FIX OC277 error', e.message); }
+} catch (e) { try { require('../db').run('ROLLBACK'); } catch (_) {} console.log('FIX2 OC277 error', e.message); }
 
 app.listen(PORT, () => {
   console.log(`Nexpro ERP API escuchando en puerto ${PORT}`);
