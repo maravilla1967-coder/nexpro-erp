@@ -84,7 +84,8 @@ function withItems(po) {
     for (const gi of r.items) {
       gi.serials = gi.product_id ? all('SELECT serial, status FROM product_serials WHERE goods_receipt_id = ? AND product_id = ? ORDER BY id', [r.id, gi.product_id]) : [];
     }
-    r.bill = po.bills.find((b) => b.goods_receipt_id === r.id) || (r.bill_id ? po.bills.find((b) => b.id === r.bill_id) : null) || null;
+    const live = po.bills.filter((b) => b.status !== 'anulada');
+    r.bill = live.find((b) => b.goods_receipt_id === r.id) || (r.bill_id ? live.find((b) => b.id === r.bill_id) : null) || null;
     r.is_service = r.items.length > 0 && r.items.every((gi) => { const it = po.items.find((i) => i.id === gi.purchase_order_item_id); return it && it.is_service; });
   }
   // Resumen de la cadena: pedido, recibido, faltante, facturado y pagado.
@@ -104,6 +105,11 @@ function withItems(po) {
   // Lo que figura recibido pero no tiene documento de recepción (órdenes de antes del ERP).
   po.summary.undocumented_qty = Math.round(po.items.reduce((t, i) => t + Math.max(0, (i.received_qty || 0) - (i.gr_qty || 0)), 0) * 1000) / 1000;
   po.summary.unbilled = po.is_warranty ? 0 : Math.max(0, Math.round((viaReceipts - po.summary.billed) * 100) / 100);
+  // Recepción sin factura propia pero cubierta por una factura de la orden (registrada sin recepción).
+  if (po.summary.unbilled <= 0.004) {
+    const general = po.bills.filter((b) => b.status !== 'anulada' && !b.goods_receipt_id);
+    for (const r of po.receipts) if (!r.bill && general.length) { r.bill = general[general.length - 1]; r.bill_covers = true; }
+  }
   // Garantía: reclamo enlazado y vehículo (VIN).
   po.warranty = po.warranty_id ? get(WARRANTY_SELECT, [po.warranty_id]) || null : null;
   po.work_order = po.work_order_id ? get('SELECT id, number, status, vehicle_id FROM work_orders WHERE id = ?', [po.work_order_id]) || null : null;

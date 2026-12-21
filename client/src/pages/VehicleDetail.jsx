@@ -164,6 +164,12 @@ export default function VehicleDetail() {
     setError(''); setWoModalOpen(true);
   }
 
+  // La lista del vehículo trae la orden resumida: se carga completa (partes, órdenes de compra…).
+  async function openEditWoFull(wo) {
+    let full = wo;
+    try { full = await api.get(`/work-orders/${wo.id}`); } catch (e) { /* se usa la de la lista */ }
+    openEditWo(full);
+  }
   function openEditWo(wo) {
     setEditingWo(wo);
     setWoMechanicId(assigneeValue(wo)); setWoStatus(wo.status);
@@ -473,7 +479,7 @@ export default function VehicleDetail() {
                         {wo.invoice_id ? (
                           <Link className="btn-row-action" to={`/facturas/${wo.invoice_id}`}>{t('Ver factura')} {wo.invoice_number}</Link>
                         ) : (
-                          <button className="btn-row-action edit" onClick={() => openEditWo(wo)}>{t('Editar')}</button>
+                          <button className="btn-row-action edit" onClick={() => openEditWoFull(wo)}>{t('Editar')}</button>
                         )}
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}><Link to={`/ordenes-trabajo/${wo.id}/documento`}>{t('Documento')}</Link> · <Link to={`/pagos-sin-factura?nuevo=1&vehiculo=${id}&orden=${wo.id}`} title={t('Registrar pago a un proveedor de servicios sin factura')}>{t('Pago sin factura')}</Link></td>

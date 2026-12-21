@@ -476,7 +476,7 @@ export default function PurchaseOrdersList() {
                       <td className="mono"><Link to={`/compras/${viewing.id}/recepcion?gr=${r.id}`}>{r.number}</Link></td>
                       <td className="muted">{r.receipt_date}{r.created_by_name ? ` · ${r.created_by_name}` : ''}</td>
                       <td style={{ fontSize: 13 }}>{r.is_service ? <span className="pill" style={{ fontSize: 10, marginRight: 6 }}>{t('Servicio')}</span> : null}{r.items.map((i) => `${i.quantity} × ${i.description}${(i.serials || []).length ? ` [S/N ${i.serials.map((s) => s.serial).join(', ')}]` : ''}`).join('; ')}{r.notes ? <div className="muted">{r.notes}</div> : null}</td>
-                      <td style={{ fontSize: 13 }}>{r.bill ? <><Link to={`/cuentas-por-pagar?ver=${r.bill.id}`}>{r.bill.bill_number || `#${r.bill.id}`}</Link> · {fmt$(r.bill.amount)} <Pill value={r.bill.status} /></> : <ReceiptBillAction po={viewing} receipt={r} onDone={(po) => { setViewing(po); load(); }} />}</td>
+                      <td style={{ fontSize: 13 }}>{r.bill ? <><Link to={`/cuentas-por-pagar?ver=${r.bill.id}`}>{r.bill.bill_number || `#${r.bill.id}`}</Link> · {fmt$(r.bill.amount)} <Pill value={r.bill.status} />{r.bill_covers ? <div className="muted" style={{ fontSize: 11 }}>{t('factura de toda la orden')}</div> : null}</> : <ReceiptBillAction po={viewing} receipt={r} onDone={(po) => { setViewing(po); load(); }} />}</td>
                     </tr>
                   ))}
                 </tbody>
