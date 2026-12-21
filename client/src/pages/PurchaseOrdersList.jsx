@@ -5,6 +5,7 @@ import Modal from '../components/Modal.jsx';
 import Pill from '../components/Pill.jsx';
 import LineItemsEditor from '../components/LineItemsEditor.jsx';
 import PoServiceLineForm from '../components/PoServiceLineForm.jsx';
+import ReceiptBillAction from '../components/ReceiptBillAction.jsx';
 import ReceiveModal from '../components/ReceiveModal.jsx';
 import { useI18n } from '../i18n.jsx';
 import ListExportBar, { useListExport, SelectAllBox, RowBox } from '../components/ListExport.jsx';
@@ -329,7 +330,7 @@ export default function PurchaseOrdersList() {
                   </tfoot>
                 </table>
                 <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>🔒 {t('Las líneas no se pueden cambiar porque ya hay mercancía recibida (ya entró al inventario). Sí puedes cambiar la fecha, los comentarios y los adjuntos.')}</div>
-                <PoServiceLineForm poId={editingPo.id} services={services} onAdded={(po) => { setEditingPo(po); load(); }} />
+                <PoServiceLineForm poId={editingPo.id} services={services} bills={editingPo.bills || []} onAdded={(po) => { setEditingPo(po); load(); }} />
               </>
             ) : (
               <>
@@ -474,8 +475,8 @@ export default function PurchaseOrdersList() {
                     <tr key={r.id}>
                       <td className="mono"><Link to={`/compras/${viewing.id}/recepcion?gr=${r.id}`}>{r.number}</Link></td>
                       <td className="muted">{r.receipt_date}{r.created_by_name ? ` · ${r.created_by_name}` : ''}</td>
-                      <td style={{ fontSize: 13 }}>{r.items.map((i) => `${i.quantity} × ${i.description}${(i.serials || []).length ? ` [S/N ${i.serials.map((s) => s.serial).join(', ')}]` : ''}`).join('; ')}{r.notes ? <div className="muted">{r.notes}</div> : null}</td>
-                      <td style={{ fontSize: 13 }}>{r.bill ? <><Link to={`/cuentas-por-pagar?ver=${r.bill.id}`}>{r.bill.bill_number || `#${r.bill.id}`}</Link> · {fmt$(r.bill.amount)} <Pill value={r.bill.status} /></> : <span className="muted">{t('sin factura')}</span>}</td>
+                      <td style={{ fontSize: 13 }}>{r.is_service ? <span className="pill" style={{ fontSize: 10, marginRight: 6 }}>{t('Servicio')}</span> : null}{r.items.map((i) => `${i.quantity} × ${i.description}${(i.serials || []).length ? ` [S/N ${i.serials.map((s) => s.serial).join(', ')}]` : ''}`).join('; ')}{r.notes ? <div className="muted">{r.notes}</div> : null}</td>
+                      <td style={{ fontSize: 13 }}>{r.bill ? <><Link to={`/cuentas-por-pagar?ver=${r.bill.id}`}>{r.bill.bill_number || `#${r.bill.id}`}</Link> · {fmt$(r.bill.amount)} <Pill value={r.bill.status} /></> : <ReceiptBillAction po={viewing} receipt={r} onDone={(po) => { setViewing(po); load(); }} />}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -44,6 +44,15 @@ export default function VendorPoPanel({ wo, assignedToSupplier, onChanged }) {
       onChanged && onChanged(r.workOrder, { reload: importItems && r.imported > 0 });
     } catch (ex) { setErr(ex.message); } finally { setBusy(false); }
   }
+  async function bringLines(e, p) {
+    e.preventDefault(); e.stopPropagation();
+    setBusy(true); setErr(''); setMsg('');
+    try {
+      const r = await api.post(`/work-orders/${wo.id}/link-purchase-order`, { purchaseOrderId: p.id, importItems: true });
+      setMsg(`${r.imported} ${t('línea(s) agregadas a la orden de trabajo, a costo: ajusta el precio de venta.')}`);
+      onChanged && onChanged(r.workOrder, { reload: r.imported > 0 });
+    } catch (ex) { setErr(ex.message); } finally { setBusy(false); }
+  }
   async function unlink(e, p) {
     e.preventDefault(); e.stopPropagation();
     if (!window.confirm(`${t('¿Desvincular la orden de compra')} ${p.number}? ${t('Las líneas que ya se trajeron se quedan en la orden de trabajo.')}`)) return;
@@ -96,6 +105,7 @@ export default function VendorPoPanel({ wo, assignedToSupplier, onChanged }) {
               <span>{t('Pedido')}: <strong>{money(p.total)}</strong></span>
               <span>{t('Facturado')}: {money(p.billed)}</span>
               <span>{t('Pagado')}: {money(p.paid)}</span>
+              {p.new_lines > 0 && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={(e) => bringLines(e, p)}>⬇ {t('Traer')} {p.new_lines} {t('línea(s) de la OC')}</button>}
               <button type="button" className="link-btn" onClick={(e) => unlink(e, p)}>{t('Desvincular')}</button>
             </div>
           ))}

@@ -4,6 +4,16 @@ import React, { createContext, useCallback, useContext, useState } from 'react';
 // El español es el idioma "fuente": el código usa literales en español como
 // clave de traducción, y t() devuelve el inglés cuando el idioma activo es 'en'.
 const DICT = {
+  "Facturar": "Bill",
+  "Viene en la factura": "Included in invoice",
+  "Factura aparte": "Separate invoice",
+  "Número de factura": "Invoice number",
+  "Se suma su valor al monto de esa factura (queda con saldo si ya estaba pagada).": "Its value is added to that invoice (it will have a balance if already paid).",
+  "¿Cómo lo factura el proveedor?": "How does the vendor bill it?",
+  "(se suma al monto)": "(added to the amount)",
+  "Todavía no tengo la factura": "I don't have the invoice yet",
+  "Traer": "Bring",
+  "línea(s) de la OC": "PO line(s)",
   "Orden de compra vinculada.": "Purchase order linked.",
   "línea(s) agregadas a la orden de trabajo, a costo: ajusta el precio de venta.": "line(s) added to the work order at cost: adjust the selling price.",
   "¿Desvincular la orden de compra": "Unlink purchase order",

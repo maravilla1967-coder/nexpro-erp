@@ -51,6 +51,11 @@ function withDetails(wo) {
             (SELECT COUNT(*) FROM goods_receipts gr WHERE gr.purchase_order_id = po.id) AS receipts, po.wo_auto
      FROM purchase_orders po LEFT JOIN suppliers s ON s.id = po.supplier_id
      WHERE po.work_order_id = ? AND po.status != 'cancelado' ORDER BY po.id`, [wo.id]);
+  // Líneas de cada orden de compra vinculada que todavía no están en la orden de trabajo.
+  const inWo = new Set([...services.map((s) => s.description), ...parts.map((p) => p.description)]);
+  for (const p of wo.purchase_orders) {
+    p.new_lines = p.wo_auto ? 0 : all('SELECT description FROM purchase_order_items WHERE purchase_order_id = ?', [p.id]).filter((i) => !inWo.has(i.description)).length;
+  }
   const po = wo.purchase_orders[wo.purchase_orders.length - 1];
   if (po) {
     // ¿La orden de compra todavía refleja la orden de trabajo? (proveedor y líneas)
@@ -339,7 +344,7 @@ router.post('/:id/link-purchase-order', (req, res) => {
       if (have.has(it.description)) continue; // ya estaba en la orden de trabajo
       const qty = Number(it.quantity) || 0;
       if (!(qty > 0)) continue;
-      if (it.service_id || !it.product_id && /mano de obra|labor|instalaci|montaje|install|mount/i.test(it.description)) {
+      if (it.service_id || it.is_service || !it.product_id && /mano de obra|labor|instalaci|installation|montaje|install|mount/i.test(it.description)) {
         const total = Math.round(qty * Number(it.unit_cost || 0) * 100) / 100;
         run(`INSERT INTO work_order_services (work_order_id, service_id, description, pricing_type, hours, hourly_rate, flat_price, total)
              VALUES (?,?,?,?,?,?,?,?)`, [woId, it.service_id || null, it.description, 'servicio_completo', 0, 0, total, total]);

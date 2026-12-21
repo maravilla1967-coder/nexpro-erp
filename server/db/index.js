@@ -92,6 +92,23 @@ tryAlter('ALTER TABLE purchase_orders ADD COLUMN work_order_id INTEGER REFERENCE
 tryAlter('ALTER TABLE purchase_orders ADD COLUMN wo_auto INTEGER NOT NULL DEFAULT 0');
 // Línea de servicio / mano de obra en una orden de compra (no entra al inventario).
 tryAlter('ALTER TABLE purchase_order_items ADD COLUMN service_id INTEGER REFERENCES services(id) ON DELETE SET NULL');
+tryAlter('ALTER TABLE purchase_order_items ADD COLUMN is_service INTEGER NOT NULL DEFAULT 0');
+// Recepción sumada a una factura que ya existía (la factura del proveedor traía ese servicio).
+tryAlter('ALTER TABLE goods_receipts ADD COLUMN bill_id INTEGER REFERENCES supplier_bills(id) ON DELETE SET NULL');
+try {
+  db.exec('UPDATE purchase_order_items SET is_service = 1 WHERE service_id IS NOT NULL AND is_service = 0');
+  // Recepciones de solo servicio que quedaron como "acta histórica ... ingresada al inventario": se corrige el texto.
+  const LABOR = /mano de obra|labor|instalaci|installation|install|montaje|mount|servicio|service/i;
+  const recs = db.prepare(`SELECT id FROM goods_receipts WHERE notes LIKE 'Acta de recepción histórica%'`).all();
+  for (const r of recs) {
+    const lines = db.prepare(`SELECT i.id, i.product_id, i.is_service, i.description FROM goods_receipt_items g
+                              JOIN purchase_order_items i ON i.id = g.purchase_order_item_id WHERE g.goods_receipt_id = ?`).all(r.id);
+    if (lines.length && lines.every((l) => !l.product_id && (l.is_service || LABOR.test(l.description)))) {
+      db.prepare(`UPDATE goods_receipts SET notes = 'Servicio / mano de obra del proveedor (no entra al inventario).' WHERE id = ?`).run(r.id);
+      for (const l of lines) db.prepare('UPDATE purchase_order_items SET is_service = 1 WHERE id = ?').run(l.id);
+    }
+  }
+} catch (e) { /* tablas aún no creadas */ }
 // Llamadas del CRM que el usuario marcó como "no es de este equipo": no se vuelven a sugerir.
 db.exec(`CREATE TABLE IF NOT EXISTS crm_request_dismissals (
   request_id INTEGER NOT NULL REFERENCES crm_requests(id) ON DELETE CASCADE,

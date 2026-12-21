@@ -45,8 +45,8 @@ function insertItem(poId, item, receivedQty = 0) {
     run('UPDATE products SET vendor_item_number = ? WHERE id = ?', [typed, product.id]);
   }
   run(
-    `INSERT INTO purchase_order_items (purchase_order_id, product_id, description, quantity, unit_cost, vendor_part_number, service_id, received_qty) VALUES (?,?,?,?,?,?,?,?)`,
-    [poId, productId, item.description, item.quantity, item.unitCost, part, serviceId, receivedQty]
+    `INSERT INTO purchase_order_items (purchase_order_id, product_id, description, quantity, unit_cost, vendor_part_number, service_id, received_qty, is_service) VALUES (?,?,?,?,?,?,?,?,?)`,
+    [poId, productId, item.description, item.quantity, item.unitCost, part, serviceId, receivedQty, serviceId || item.isService ? 1 : 0]
   );
 }
 const termsVal = (v) => { if (v === undefined) return undefined; if (v === null || String(v).trim() === '') return null; const n = parseInt(v, 10); return Number.isNaN(n) || n < 0 ? null : n; };
@@ -84,7 +84,8 @@ function withItems(po) {
     for (const gi of r.items) {
       gi.serials = gi.product_id ? all('SELECT serial, status FROM product_serials WHERE goods_receipt_id = ? AND product_id = ? ORDER BY id', [r.id, gi.product_id]) : [];
     }
-    r.bill = po.bills.find((b) => b.goods_receipt_id === r.id) || null;
+    r.bill = po.bills.find((b) => b.goods_receipt_id === r.id) || (r.bill_id ? po.bills.find((b) => b.id === r.bill_id) : null) || null;
+    r.is_service = r.items.length > 0 && r.items.every((gi) => { const it = po.items.find((i) => i.id === gi.purchase_order_item_id); return it && it.is_service; });
   }
   // Resumen de la cadena: pedido, recibido, faltante, facturado y pagado.
   const sum = (f) => Math.round(po.items.reduce((s, i) => s + f(i), 0) * 100) / 100;
@@ -172,19 +173,79 @@ router.post('/', (req, res) => {
 
 // Servicio / mano de obra que viene en la factura del proveedor (ej. el montaje de un Versalift o
 // la mano de obra de un taller). Se puede agregar aunque la orden ya esté recibida: no entra al
-// inventario, así que en una orden recibida la línea queda como recibida de una vez.
+// inventario. En una orden recibida se registra de una vez su recepción (documento de servicio) y,
+// si se indica, su factura: sumarla a una factura del proveedor que ya existe o registrar una nueva.
+// bill: { mode: 'ninguna' | 'existente' (billId) | 'credito' (billNumber, billDate) }
 router.post('/:id/service-lines', (req, res) => {
   const po = get('SELECT * FROM purchase_orders WHERE id = ?', [req.params.id]);
   if (!po) return res.status(404).json({ error: 'Orden de compra no encontrada' });
   if (po.status === 'cancelado') return res.status(400).json({ error: 'La orden de compra está anulada.' });
-  const lines = ((req.body || {}).lines || []).filter((l) => String(l.description || '').trim() && Number(l.quantity) > 0);
+  const b = req.body || {};
+  const lines = (b.lines || []).filter((l) => String(l.description || '').trim() && Number(l.quantity) > 0);
   if (!lines.length) return res.status(400).json({ error: 'Escribe la descripción, la cantidad y el costo del servicio.' });
   const received = ['recibida', 'parcial', 'cerrada'].includes(po.status);
+  const ids = [];
   for (const l of lines) {
-    insertItem(po.id, { serviceId: l.serviceId || null, description: String(l.description).trim(), quantity: Number(l.quantity), unitCost: Number(l.unitCost) || 0 },
-      received ? Number(l.quantity) : 0);
+    insertItem(po.id, { serviceId: l.serviceId || null, isService: true, description: String(l.description).trim(), quantity: Number(l.quantity), unitCost: Number(l.unitCost) || 0 });
+    ids.push({ itemId: get('SELECT max(id) AS id FROM purchase_order_items WHERE purchase_order_id = ?', [po.id]).id, quantity: Number(l.quantity) });
+  }
+  if (received) {
+    try {
+      const bill = b.bill || {};
+      const rec = receivePurchaseOrder(po.id, { lines: ids, receiptDate: b.receiptDate, userId: req.user && req.user.id,
+        notes: 'Servicio / mano de obra del proveedor (no entra al inventario).',
+        bill: bill.mode === 'credito' ? { mode: 'credito', billNumber: bill.billNumber, billDate: bill.billDate } : { mode: 'ninguna' } });
+      if (bill.mode === 'existente' && bill.billId) addReceiptToBill(po, rec.id, Number(bill.billId));
+    } catch (err) { return res.status(err.status || 500).json({ error: err.message }); }
   }
   res.status(201).json(withItems(get('SELECT * FROM purchase_orders WHERE id = ?', [po.id])));
+});
+
+function receiptAmount(rid) {
+  return Math.round(get(`SELECT COALESCE(SUM(g.quantity * i.unit_cost),0) AS t FROM goods_receipt_items g
+                         JOIN purchase_order_items i ON i.id = g.purchase_order_item_id WHERE g.goods_receipt_id = ?`, [rid]).t * 100) / 100;
+}
+function refreshBill(id) {
+  const b = get(`SELECT amount, status, (SELECT COALESCE(SUM(amount),0) FROM supplier_bill_payments WHERE bill_id = ?) AS paid FROM supplier_bills WHERE id = ?`, [id, id]);
+  if (!b || b.status === 'anulada') return;
+  const bal = b.amount - b.paid;
+  run('UPDATE supplier_bills SET status = ? WHERE id = ?', [bal <= 0.004 ? 'pagada' : b.paid > 0 ? 'parcial' : 'pendiente', id]);
+}
+// La factura del proveedor ya traía este servicio (o esta recepción): se suma al monto de esa factura.
+function addReceiptToBill(po, rid, billId) {
+  const bill = get('SELECT * FROM supplier_bills WHERE id = ? AND purchase_order_id = ?', [billId, po.id]);
+  if (!bill) throw Object.assign(new Error('Esa factura no es de esta orden de compra.'), { status: 400 });
+  if (bill.status === 'anulada') throw Object.assign(new Error('Esa factura está anulada.'), { status: 400 });
+  const rec = get('SELECT number FROM goods_receipts WHERE id = ?', [rid]);
+  const amt = receiptAmount(rid);
+  run('UPDATE supplier_bills SET amount = ROUND(amount + ?, 2), notes = TRIM(COALESCE(notes, \'\') || ?) WHERE id = ?',
+    [amt, `\n+ ${rec ? rec.number : 'recepción'} $${amt.toFixed(2)}`, billId]);
+  run('UPDATE goods_receipts SET bill_id = ? WHERE id = ?', [billId, rid]);
+  refreshBill(billId);
+}
+
+// Recepción que quedó sin factura: sumarla a una factura del proveedor de esta orden, o registrar
+// una factura nueva por su valor (queda pendiente de pago en Cuentas por pagar).
+router.post('/:id/receipts/:rid/bill', (req, res) => {
+  const po = get('SELECT * FROM purchase_orders WHERE id = ?', [req.params.id]);
+  const rec = po && get('SELECT * FROM goods_receipts WHERE id = ? AND purchase_order_id = ?', [req.params.rid, po.id]);
+  if (!rec) return res.status(404).json({ error: 'Recepción no encontrada' });
+  if (rec.bill_id || get(`SELECT 1 FROM supplier_bills WHERE goods_receipt_id = ? AND status != 'anulada'`, [rec.id])) return res.status(400).json({ error: 'Esa recepción ya tiene factura.' });
+  const b = req.body || {};
+  try {
+    if (b.mode === 'existente') addReceiptToBill(po, rec.id, Number(b.billId));
+    else {
+      const amt = receiptAmount(rec.id);
+      if (!(amt > 0)) return res.status(400).json({ error: 'La recepción no tiene valor.' });
+      const supplier = get('SELECT payment_terms_days FROM suppliers WHERE id = ?', [po.supplier_id]) || {};
+      const billDate = b.billDate || new Date().toISOString().slice(0, 10);
+      const terms = po.payment_terms_days != null ? po.payment_terms_days : supplier.payment_terms_days;
+      const due = new Date(billDate + 'T12:00:00Z'); due.setUTCDate(due.getUTCDate() + (terms == null ? 30 : Number(terms)));
+      run(`INSERT INTO supplier_bills (supplier_id, purchase_order_id, goods_receipt_id, bill_number, bill_date, due_date, amount, status, notes)
+           VALUES (?,?,?,?,?,?,?,?,?)`, [po.supplier_id, po.id, rec.id, b.billNumber || null, billDate, b.dueDate || due.toISOString().slice(0, 10), amt, 'pendiente', `Recepción ${rec.number} · OC ${po.number}`]);
+    }
+  } catch (err) { return res.status(err.status || 500).json({ error: err.message }); }
+  res.json(withItems(get('SELECT * FROM purchase_orders WHERE id = ?', [po.id])));
 });
 
 router.put('/:id', (req, res) => {

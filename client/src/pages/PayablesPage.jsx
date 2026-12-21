@@ -65,7 +65,8 @@ export default function PayablesPage() {
         if (oc) {
           const po = await api.get(`/purchase-orders/${oc}`);
           const total = (po.items || []).reduce((s, i) => s + Number(i.quantity) * Number(i.unit_cost), 0);
-          f = { ...f, supplierId: po.supplier_id, purchaseOrderId: po.id, amount: total.toFixed(2) };
+          const pending = po.summary && po.summary.billed > 0 ? po.summary.unbilled : total; // lo que falta por facturar
+          f = { ...f, supplierId: po.supplier_id, purchaseOrderId: po.id, amount: Number(pending || total).toFixed(2) };
         }
         setEditing(null); setForm(f); setError(''); setModal(true);
         setParams({}, { replace: true });
