@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { NavLink, Route, Routes } from 'react-router-dom';
+import { createPortal } from 'react-dom';
+import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { useI18n } from './i18n.jsx';
 import { useAuth } from './auth.jsx';
 import Modal from './components/Modal.jsx';
@@ -42,7 +43,8 @@ import AccountRegister from './pages/AccountRegister.jsx';
 import LoansPage from './pages/LoansPage.jsx';
 import { LoanStatementDocument, LoansReportDocument } from './pages/LoanReports.jsx';
 import HelpButton from './components/HelpButton.jsx';
-import GlobalSearch from './components/GlobalSearch.jsx';
+import GlobalSearch, { openGlobalSearch } from './components/GlobalSearch.jsx';
+import MobileTables from './components/MobileTables.jsx';
 import ServiceVouchersList from './pages/ServiceVouchersList.jsx';
 import ServiceVoucherDocument from './pages/ServiceVoucherDocument.jsx';
 import SerialsPage from './pages/SerialsPage.jsx';
@@ -183,7 +185,8 @@ function AccountMenu() {
           <button type="button" className="nav-link" onClick={logout}>{t('Cerrar sesión')}</button>
         </div>
       )}
-      {changeOpen && <ChangePasswordModal onClose={() => setChangeOpen(false)} />}
+      {/* Fuera del menú: en el celular el menú es un panel que taparía o escondería la ventana */}
+      {changeOpen && createPortal(<ChangePasswordModal onClose={() => setChangeOpen(false)} />, document.body)}
     </div>
   );
 }
@@ -194,9 +197,27 @@ function MainShell() {
   const showFinance = isAdmin || canEdit('finanzas');
   // Anular y borrar es solo del administrador: a los demás se les ocultan esos botones.
   React.useEffect(() => { document.body.classList.toggle('no-admin', !isAdmin); }, [isAdmin]);
+  // En el celular el menú es un panel que se abre con ☰ y se cierra al escoger una pantalla.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { pathname } = useLocation();
+  React.useEffect(() => { setMenuOpen(false); }, [pathname]);
+  React.useEffect(() => {
+    document.body.classList.toggle('menu-open', menuOpen);
+    if (!menuOpen) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); document.body.classList.remove('menu-open'); };
+  }, [menuOpen]);
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      <MobileTables />
+      <header className="mobile-bar no-print">
+        <button type="button" className="mobile-bar-btn" onClick={() => setMenuOpen(!menuOpen)} aria-label={t('Menú')} aria-expanded={menuOpen}>{menuOpen ? '✕' : '☰'}</button>
+        <NavLink to="/" className="mobile-bar-brand"><img src="/nexpro-icon.png" alt="" /><strong>Nexpro ERP</strong></NavLink>
+        <button type="button" className="mobile-bar-btn" onClick={() => { setMenuOpen(false); openGlobalSearch(); }} aria-label={t('Buscar en todo el ERP')}>🔍</button>
+      </header>
+      {menuOpen && <div className="menu-backdrop no-print" onClick={() => setMenuOpen(false)} />}
+      <aside className={`sidebar ${menuOpen ? 'open' : ''}`} onClick={(e) => { if (e.target.closest('a.nav-link')) setMenuOpen(false); }}>
         <div className="brand">
           <div className="brand-mark"><img src="/nexpro-icon.png" alt="Nexpro" /></div>
           <div className="brand-text">

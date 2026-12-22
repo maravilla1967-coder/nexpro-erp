@@ -4,6 +4,8 @@ import React, { createContext, useCallback, useContext, useState } from 'react';
 // El español es el idioma "fuente": el código usa literales en español como
 // clave de traducción, y t() devuelve el inglés cuando el idioma activo es 'en'.
 const DICT = {
+  "Seleccionar todo": "Select all",
+  "Menú": "Menu",
   "factura de toda la orden": "invoice for the whole order",
   "La OC": "PO",
   "está vinculada a la orden de trabajo": "is linked to work order",

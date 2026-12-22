@@ -8,6 +8,9 @@ import { useI18n } from '../i18n.jsx';
 // solicitudes, oportunidades, pedidos, órdenes de compra, facturas, órdenes de trabajo,
 // garantías, pagos sin factura, seriales, productos y proveedores. Se abre con el botón de la
 // barra lateral o con Ctrl/Cmd+K desde cualquier pantalla.
+const OPEN_EVENT = 'nexpro:open-search';
+export function openGlobalSearch() { window.dispatchEvent(new Event(OPEN_EVENT)); }
+
 export default function GlobalSearch() {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -29,8 +32,10 @@ export default function GlobalSearch() {
         setOpen(false);
       }
     }
+    const onOpen = () => setOpen(true); // botón 🔍 de la barra superior en el celular
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => { window.removeEventListener('keydown', onKeyDown); window.removeEventListener(OPEN_EVENT, onOpen); };
   }, []);
 
   useEffect(() => {

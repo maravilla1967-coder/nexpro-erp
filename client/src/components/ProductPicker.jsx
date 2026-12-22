@@ -54,7 +54,7 @@ export default function ProductPicker({ products, value, onChange, priceField = 
     if (!open) return;
     const place = () => {
       const r = inputRef.current && inputRef.current.getBoundingClientRect();
-      if (r) setRect({ left: r.left, top: r.bottom + 4, width: Math.max(r.width, 460), spaceBelow: window.innerHeight - r.bottom });
+      if (r) setRect({ left: r.left, top: r.bottom + 4, width: Math.min(Math.max(r.width, 460), window.innerWidth - r.left - 8), spaceBelow: window.innerHeight - r.bottom });
     };
     place();
     window.addEventListener('resize', place);

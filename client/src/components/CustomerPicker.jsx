@@ -52,7 +52,7 @@ export default function CustomerPicker({ customers, value, onChange, required, f
     if (!open) return;
     const place = () => {
       const r = inputRef.current && inputRef.current.getBoundingClientRect();
-      if (r) setRect({ left: r.left, top: r.bottom + 4, width: Math.max(r.width, 360), spaceBelow: window.innerHeight - r.bottom });
+      if (r) setRect({ left: r.left, top: r.bottom + 4, width: Math.min(Math.max(r.width, 360), window.innerWidth - r.left - 8), spaceBelow: window.innerHeight - r.bottom });
     };
     place();
     window.addEventListener('resize', place);
