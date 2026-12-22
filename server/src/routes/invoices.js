@@ -211,7 +211,13 @@ router.post('/', (req, res) => {
   // conserva la misma fecha y consecutivo del pedido, cambiando el código QT por INV, para
   // que quede clara la relación entre ambos documentos; si es una factura directa, genera
   // su propio número del día.
-  const number = sourceSalesOrder ? asInvoiceNumber(sourceSalesOrder.number) : nextDocNumber('invoices', 'INV');
+  // Si ese número ya lo tiene otra factura (p. ej. una factura directa del mismo día), se agrega
+  // una letra (…-02B, …-02C) para no chocar y seguir mostrando la relación con el pedido.
+  let number = sourceSalesOrder ? asInvoiceNumber(sourceSalesOrder.number) : nextDocNumber('invoices', 'INV');
+  if (sourceSalesOrder && get('SELECT 1 FROM invoices WHERE number = ?', [number])) {
+    const base = number;
+    for (const L of 'BCDEFGHIJKLMNOPQRSTUVWXYZ') { number = `${base}${L}`; if (!get('SELECT 1 FROM invoices WHERE number = ?', [number])) break; }
+  }
 
   const result = run(
     `INSERT INTO invoices (number, customer_id, sales_order_id, status, due_date, subtotal, tax_rate, tax_amount, total, notes)
