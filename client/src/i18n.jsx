@@ -1824,6 +1824,7 @@ const DICT = {
   'Confirmar contraseña': 'Confirm password',
   'Guardando…': 'Saving…',
   'Activar cuenta': 'Activate account',
+  'Restablecer contraseña': 'Reset password',
   Usuarios: 'Users',
   'Da acceso a tu equipo y controla qué puede editar cada uno': 'Give your team access and control what each person can edit',
   '+ Nuevo usuario': '+ New user',

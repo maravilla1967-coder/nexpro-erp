@@ -72,7 +72,7 @@ export default function UsersList() {
   async function reinvite(u) {
     try {
       const res = await api.post(`/users/${u.id}/reinvite`);
-      setInviteInfo({ name: u.name, email: u.email, link: buildLink(res.inviteToken) });
+      setInviteInfo({ name: u.name, email: u.email, link: buildLink(res.inviteToken), reset: u.status === 'activo' });
       load();
     } catch (err) { alert(err.message); }
   }
@@ -141,6 +141,9 @@ export default function UsersList() {
                         {u.status === 'invitado' && (
                           <button type="button" className="btn-row-action" onClick={() => reinvite(u)}>{t('Reenviar invitación')}</button>
                         )}
+                        {u.status === 'activo' && (
+                          <button type="button" className="btn-row-action" onClick={() => reinvite(u)}>{t('Restablecer contraseña')}</button>
+                        )}
                         {u.status !== 'invitado' && (
                           <button type="button" className="btn-row-action" onClick={() => toggleStatus(u)}>
                             {u.status === 'desactivado' ? t('Activar') : t('Desactivar')}
@@ -206,7 +209,7 @@ export default function UsersList() {
       )}
 
       {inviteInfo && (
-        <Modal title={t('Invitación creada')} onClose={() => setInviteInfo(null)}>
+        <Modal title={inviteInfo.reset ? t('Restablecer contraseña') : t('Invitación creada')} onClose={() => setInviteInfo(null)}>
           <p>
             {t('Comparte este enlace con')} <strong>{inviteInfo.name}</strong> ({inviteInfo.email}) {t('para que cree su contraseña. Vence en 7 días.')}
           </p>

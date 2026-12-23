@@ -92,7 +92,15 @@ router.put('/:id', (req, res) => {
 router.post('/:id/reinvite', (req, res) => {
   const existing = get('SELECT * FROM users WHERE id = ?', [req.params.id]);
   if (!existing) return res.status(404).json({ error: 'Usuario no encontrado' });
+  if (existing.status === 'desactivado') {
+    return res.status(400).json({ error: 'Activa la cuenta antes de restablecer la contraseña' });
+  }
   const inviteToken = genInviteToken();
+  // Usuario ya activo: solo se genera el enlace. Su clave actual sigue sirviendo hasta que cree la nueva.
+  if (existing.status === 'activo') {
+    run('UPDATE users SET invite_token = ?, invite_expires_at = ? WHERE id = ?', [inviteToken, inviteExpiry(), req.params.id]);
+    return res.json({ inviteToken });
+  }
   run(
     `UPDATE users SET status = 'invitado', invite_token = ?, invite_expires_at = ?, password_hash = NULL WHERE id = ?`,
     [inviteToken, inviteExpiry(), req.params.id]
